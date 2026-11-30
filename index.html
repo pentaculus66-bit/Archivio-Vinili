@@ -464,13 +464,14 @@
     <div id="palette-modal-panel"
       class="modal-panel relative w-full max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-zinc-800 p-5 pb-[calc(1.5rem+var(--safe-bottom))] sm:pb-6 translate-y-full sm:translate-y-4 opacity-0 max-h-[92vh] overflow-y-auto">
       
-      <div class="w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-4 sm:hidden"></div>
-
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-xl font-extrabold tracking-tight">Tema & Skin Grafiche</h2>
-        <button id="btn-close-palette" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
+      <div id="palette-modal-drag-area" class="cursor-grab active:cursor-grabbing touch-none pt-1 pb-3 -mt-2">
+        <div id="palette-modal-handle" class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 transition-colors"></div>
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-extrabold tracking-tight">Tema & Skin Grafiche</h2>
+          <button id="btn-close-palette" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="space-y-4">
@@ -515,13 +516,14 @@
     <div id="backup-modal-panel"
       class="modal-panel relative w-full max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-zinc-800 p-5 pb-[calc(1.5rem+var(--safe-bottom))] sm:pb-6 translate-y-full sm:translate-y-4 opacity-0 max-h-[92vh] overflow-y-auto">
       
-      <div class="w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-4 sm:hidden"></div>
-
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-xl font-extrabold tracking-tight">Impostazioni & Backup</h2>
-        <button id="btn-close-backup" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
+      <div id="backup-modal-drag-area" class="cursor-grab active:cursor-grabbing touch-none pt-1 pb-3 -mt-2">
+        <div id="backup-modal-handle" class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 transition-colors"></div>
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-extrabold tracking-tight">Impostazioni & Backup</h2>
+          <button id="btn-close-backup" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="space-y-4">
@@ -642,55 +644,23 @@
     <div id="ai-scan-panel"
       class="modal-panel relative w-full max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-zinc-800 p-5 pb-[calc(1.5rem+var(--safe-bottom))] sm:pb-6 translate-y-full sm:translate-y-4 opacity-0 max-h-[92vh] overflow-y-auto">
       
-      <div class="w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-4 sm:hidden"></div>
-
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2">
-          <span class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white flex items-center justify-center text-sm font-bold shadow-xs">✨</span>
-          <div>
-            <h2 class="text-lg font-extrabold tracking-tight leading-tight">Scanner Copertina AI</h2>
-            <p class="text-[11px] text-slate-500 dark:text-zinc-400">Riconoscimento album, rarità e verifica archivio</p>
+      <div id="ai-scan-drag-area" class="cursor-grab active:cursor-grabbing touch-none pt-1 pb-3 -mt-2">
+        <div id="ai-scan-handle" class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 transition-colors"></div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white flex items-center justify-center text-sm font-bold shadow-xs">✨</span>
+            <div>
+              <h2 class="text-lg font-extrabold tracking-tight leading-tight">Scanner Copertina AI</h2>
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Riconoscimento album, rarità e verifica archivio</p>
+            </div>
           </div>
+          <button id="btn-close-ai-scan" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
         </div>
-        <button id="btn-close-ai-scan" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
       </div>
 
       <div class="space-y-3.5">
-        <!-- Selettore Assistente AI: Google Gemini vs Groq Vision -->
-        <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-zinc-800">
-          <button type="button" id="ai-provider-gemini"
-            class="py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-white dark:bg-zinc-900 shadow-xs text-indigo-600 dark:text-indigo-400">
-            <span>✦ Google Gemini</span>
-          </button>
-          <button type="button" id="ai-provider-groq"
-            class="py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 text-slate-500 dark:text-zinc-400">
-            <span>⚡ Groq Vision</span>
-          </button>
-        </div>
-
-        <!-- Configurazione API Key Rapida -->
-        <div class="p-3 rounded-2xl bg-slate-100 dark:bg-zinc-800/80 space-y-2">
-          <div class="flex items-center justify-between">
-            <label id="ai-key-label" for="ai-api-key-input" class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-              API Key Google Gemini
-            </label>
-            <span id="ai-key-saved-badge" class="hidden text-[10px] font-bold text-emerald-600 dark:text-emerald-400">✓ Salvata in locale</span>
-          </div>
-          <div class="flex gap-2">
-            <input id="ai-api-key-input" type="password" placeholder="Incolla la tua API Key..."
-              class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 focus:border-accent outline-none text-xs font-mono" />
-            <button id="btn-save-ai-key" type="button"
-              class="px-3 py-2 rounded-xl bg-accent text-white font-bold text-xs shrink-0 active:scale-95 transition">
-              Salva
-            </button>
-          </div>
-          <p id="ai-key-hint" class="text-[10px] text-slate-400 dark:text-zinc-500">
-            Puoi salvarla anche dal menu Impostazioni (Nuvola in alto a destra).
-          </p>
-        </div>
-
         <!-- Scatta Foto o Carica Immagine -->
         <div class="grid grid-cols-2 gap-2.5">
           <label class="py-3 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer shadow-xs active:scale-95 transition text-center">
@@ -1702,27 +1672,7 @@
     // SCANNER COPERTINA AI (GOOGLE GEMINI & GROQ VISION)
     // =========================================================
     function syncAiKeyInputs() {
-      const providerKey = state.aiKeys[state.aiProvider] || '';
-      const scanInput = document.getElementById('ai-api-key-input');
-      const scanLabel = document.getElementById('ai-key-label');
-      const scanBadge = document.getElementById('ai-key-saved-badge');
-      const btnGem = document.getElementById('ai-provider-gemini');
-      const btnGroq = document.getElementById('ai-provider-groq');
-
-      if (state.aiProvider === 'gemini') {
-        btnGem.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-white dark:bg-zinc-900 shadow-xs text-indigo-600 dark:text-indigo-400';
-        btnGroq.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 text-slate-500 dark:text-zinc-400';
-        if (scanLabel) scanLabel.textContent = 'API Key Google Gemini';
-      } else {
-        btnGroq.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-white dark:bg-zinc-900 shadow-xs text-orange-600 dark:text-orange-400';
-        btnGem.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 text-slate-500 dark:text-zinc-400';
-        if (scanLabel) scanLabel.textContent = 'API Key Groq Vision';
-      }
-
-      if (scanInput) scanInput.value = providerKey;
-      if (scanBadge) scanBadge.classList.toggle('hidden', !providerKey);
-
-      // Sincronizza anche i campi nella finestra Impostazioni
+      // Sincronizza i campi nella finestra Impostazioni
       const setGem = document.getElementById('settings-gemini-key');
       const setGroq = document.getElementById('settings-groq-key');
       const setGemBadge = document.getElementById('settings-gemini-badge');
@@ -1758,8 +1708,8 @@
           ctx.drawImage(img, 0, 0, w, h);
 
           const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-          state.aiCurrentImageBase64 = dataUrl.split(',')[1];
           state.aiCurrentImageMime = 'image/jpeg';
+          state.aiCurrentImageBase64 = dataUrl.split(',')[1];
 
           const previewImg = document.getElementById('ai-cover-preview');
           const previewWrap = document.getElementById('ai-preview-wrapper');
@@ -1776,8 +1726,56 @@
       reader.readAsDataURL(file);
     }
 
+    async function analyzeWithProvider(provider, apiKey, promptText) {
+      if (provider === 'gemini') {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: promptText },
+                { inline_data: { mime_type: state.aiCurrentImageMime, data: state.aiCurrentImageBase64 } }
+              ]
+            }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || 'Errore risposta Google Gemini');
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return JSON.parse(text.replace(/```json|```/g, '').trim());
+      } else {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+            messages: [{
+              role: 'user',
+              content: [
+                { type: 'text', text: promptText },
+                { type: 'image_url', image_url: { url: `data:${state.aiCurrentImageMime};base64,${state.aiCurrentImageBase64}` } }
+              ]
+            }],
+            response_format: { type: 'json_object' },
+            temperature: 0.2
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || 'Errore risposta Groq Vision');
+        const text = data.choices?.[0]?.message?.content || '';
+        return JSON.parse(text.replace(/```json|```/g, '').trim());
+      }
+    }
+
     async function runCoverAnalysis() {
-      const apiKey = (state.aiKeys[state.aiProvider] || '').trim();
+      const geminiKey = (state.aiKeys.gemini || '').trim();
+      const groqKey = (state.aiKeys.groq || '').trim();
       const errorBox = document.getElementById('ai-error-box');
       const loadingBox = document.getElementById('ai-loading-state');
       const resultBox = document.getElementById('ai-result-box');
@@ -1785,8 +1783,12 @@
       errorBox.classList.add('hidden');
       resultBox.classList.add('hidden');
 
-      if (!apiKey) {
-        errorBox.textContent = `Inserisci prima la tua API Key di ${state.aiProvider === 'gemini' ? 'Google Gemini' : 'Groq'}.`;
+      const availableProviders = [];
+      if (geminiKey) availableProviders.push({ id: 'gemini', label: 'Google Gemini', key: geminiKey });
+      if (groqKey) availableProviders.push({ id: 'groq', label: 'Groq Vision', key: groqKey });
+
+      if (!availableProviders.length) {
+        errorBox.textContent = 'Nessuna API Key configurata. Inserisci almeno una chiave (Gemini o Groq) nelle Impostazioni (icona Nuvola).';
         errorBox.classList.remove('hidden');
         return;
       }
@@ -1798,9 +1800,6 @@
       }
 
       loadingBox.classList.remove('hidden');
-      document.getElementById('ai-loading-text').textContent = state.aiProvider === 'gemini'
-        ? 'Google Gemini sta analizzando la copertina...'
-        : 'Groq Vision sta analizzando la copertina...';
 
       const promptText = `Analizza questa immagine di un disco in vinile e restituisci SOLO un oggetto JSON valido con queste chiavi esatte:
 {
@@ -1814,50 +1813,23 @@
 
       try {
         let parsedJson = null;
+        let lastError = null;
 
-        if (state.aiProvider === 'gemini') {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{
-                parts: [
-                  { text: promptText },
-                  { inline_data: { mime_type: state.aiCurrentImageMime, data: state.aiCurrentImageBase64 } }
-                ]
-              }],
-              generationConfig: { responseMimeType: 'application/json' }
-            })
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error?.message || 'Errore risposta Google Gemini');
-          const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          parsedJson = JSON.parse(text.replace(/```json|```/g, '').trim());
-        } else {
-          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${apiKey}`
-            },
-            body: JSON.stringify({
-              model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-              messages: [{
-                role: 'user',
-                content: [
-                  { type: 'text', text: promptText },
-                  { type: 'image_url', image_url: { url: `data:${state.aiCurrentImageMime};base64,${state.aiCurrentImageBase64}` } }
-                ]
-              }],
-              response_format: { type: 'json_object' },
-              temperature: 0.2
-            })
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error?.message || 'Errore risposta Groq Vision');
-          const text = data.choices?.[0]?.message?.content || '';
-          parsedJson = JSON.parse(text.replace(/```json|```/g, '').trim());
+        for (let i = 0; i < availableProviders.length; i++) {
+          const current = availableProviders[i];
+          document.getElementById('ai-loading-text').textContent = i === 0
+            ? 'Analisi copertina in corso...'
+            : `Tentativo automatico con ${current.label}...`;
+          try {
+            parsedJson = await analyzeWithProvider(current.id, current.key, promptText);
+            if (parsedJson) break;
+          } catch (err) {
+            lastError = err;
+          }
+        }
+
+        if (!parsedJson) {
+          throw lastError || new Error('Impossibile completare il riconoscimento');
         }
 
         state.aiLastResult = {
@@ -1926,12 +1898,10 @@
       document.getElementById('btn-palette').addEventListener('click', () => {
         showAnimatedModal('palette-modal', 'palette-modal-backdrop', 'palette-modal-panel');
       });
-      document.getElementById('btn-close-palette').addEventListener('click', () => {
-        hideAnimatedModal('palette-modal', 'palette-modal-backdrop', 'palette-modal-panel');
-      });
-      document.getElementById('palette-modal-backdrop').addEventListener('click', () => {
-        hideAnimatedModal('palette-modal', 'palette-modal-backdrop', 'palette-modal-panel');
-      });
+      const closePaletteModal = () => hideAnimatedModal('palette-modal', 'palette-modal-backdrop', 'palette-modal-panel');
+      document.getElementById('btn-close-palette').addEventListener('click', closePaletteModal);
+      document.getElementById('palette-modal-backdrop').addEventListener('click', closePaletteModal);
+      initBottomSheetSwipe('palette-modal-drag-area', 'palette-modal-panel', 'palette-modal-handle', closePaletteModal);
 
       // Click colori accento o skin salvate
       document.getElementById('accent-swatches').addEventListener('click', (e) => {
@@ -1999,12 +1969,10 @@
         syncAiKeyInputs();
         showAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
       });
-      document.getElementById('btn-close-backup').addEventListener('click', () => {
-        hideAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
-      });
-      document.getElementById('backup-modal-backdrop').addEventListener('click', () => {
-        hideAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
-      });
+      const closeBackupModal = () => hideAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
+      document.getElementById('btn-close-backup').addEventListener('click', closeBackupModal);
+      document.getElementById('backup-modal-backdrop').addEventListener('click', closeBackupModal);
+      initBottomSheetSwipe('backup-modal-drag-area', 'backup-modal-panel', 'backup-modal-handle', closeBackupModal);
 
       // Salvataggio API Keys dalle Impostazioni
       document.getElementById('btn-save-settings-api-keys').addEventListener('click', () => {
@@ -2176,31 +2144,10 @@
         syncAiKeyInputs();
         showAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
       });
-      document.getElementById('btn-close-ai-scan').addEventListener('click', () => {
-        hideAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
-      });
-      document.getElementById('ai-scan-backdrop').addEventListener('click', () => {
-        hideAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
-      });
-
-      document.getElementById('ai-provider-gemini').addEventListener('click', () => {
-        state.aiProvider = 'gemini';
-        saveAiConfig();
-        syncAiKeyInputs();
-      });
-      document.getElementById('ai-provider-groq').addEventListener('click', () => {
-        state.aiProvider = 'groq';
-        saveAiConfig();
-        syncAiKeyInputs();
-      });
-
-      document.getElementById('btn-save-ai-key').addEventListener('click', () => {
-        const val = document.getElementById('ai-api-key-input').value.trim();
-        state.aiKeys[state.aiProvider] = val;
-        saveAiConfig();
-        syncAiKeyInputs();
-        showToast('API Key salvata!');
-      });
+      const closeAiScanModal = () => hideAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
+      document.getElementById('btn-close-ai-scan').addEventListener('click', closeAiScanModal);
+      document.getElementById('ai-scan-backdrop').addEventListener('click', closeAiScanModal);
+      initBottomSheetSwipe('ai-scan-drag-area', 'ai-scan-panel', 'ai-scan-handle', closeAiScanModal);
 
       document.getElementById('input-cover-camera').addEventListener('change', (e) => {
         handleCoverImageSelected(e.target.files?.[0]);
