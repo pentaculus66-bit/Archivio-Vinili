@@ -769,29 +769,29 @@
 
   <script>
     // =========================================================
-    // STATO E COSTANTI DELL'APPLICAZIONE
+    // COSTANTI GLOBALI E STATO APPLICAZIONE
     // =========================================================
     const STORAGE_KEY_RECORDS = 'vinylvault_records_v1';
     const STORAGE_KEY_SETTINGS = 'vinylvault_settings_v1';
     const STORAGE_KEY_SKINS = 'vinylvault_skins_v1';
-    const STORAGE_KEY_AI = 'vinylvault_ai_keys_v1';
+    const STORAGE_KEY_AI = 'vinylvault_ai_v1';
 
     const ACCENT_PRESETS = [
-      { name: 'Ottanio', hex: '#0d9488', light: '#14b8a6', dark: '#0f766e', soft: 'rgba(13, 148, 136, 0.12)' },
-      { name: 'Indaco', hex: '#4f46e5', light: '#6366f1', dark: '#4338ca', soft: 'rgba(79, 70, 229, 0.12)' },
-      { name: 'Rubino', hex: '#e11d48', light: '#f43f5e', dark: '#be123c', soft: 'rgba(225, 29, 72, 0.12)' },
-      { name: 'Ambra', hex: '#d97706', light: '#f59e0b', dark: '#b45309', soft: 'rgba(217, 119, 6, 0.12)' },
-      { name: 'Smeraldo', hex: '#059669', light: '#10b981', dark: '#047857', soft: 'rgba(5, 150, 105, 0.12)' },
-      { name: 'Viola', hex: '#7c3aed', light: '#8b5cf6', dark: '#6d28d9', soft: 'rgba(124, 58, 237, 0.12)' }
+      { name: 'Ottanio Vinile', hex: '#0d9488', light: '#14b8a6', dark: '#0f766e', soft: 'rgba(13, 148, 136, 0.14)' },
+      { name: 'Indaco Hi-Fi', hex: '#4f46e5', light: '#6366f1', dark: '#4338ca', soft: 'rgba(79, 70, 229, 0.14)' },
+      { name: 'Ambra Valvolare', hex: '#d97706', light: '#f59e0b', dark: '#b45309', soft: 'rgba(217, 119, 6, 0.14)' },
+      { name: 'Rosso Etichetta', hex: '#e11d48', light: '#f43f5e', dark: '#be123c', soft: 'rgba(225, 29, 72, 0.14)' },
+      { name: 'Smeraldo Analogico', hex: '#059669', light: '#10b981', dark: '#047857', soft: 'rgba(5, 150, 105, 0.14)' },
+      { name: 'Viola Psych', hex: '#7c3aed', light: '#8b5cf6', dark: '#6d28d9', soft: 'rgba(124, 58, 237, 0.14)' }
     ];
 
     const state = {
       records: [],
-      activeTab: 'collection', // 'collection' | 'wishlist'
+      activeTab: 'collection',
       searchQuery: '',
       filterFormat: 'all',
       sortBy: 'title',
-      themeMode: 'auto', // 'auto' | 'light' | 'dark'
+      themeMode: 'auto',
       accentIndex: 0,
       activeSkinId: null,
       savedSkins: [],
@@ -805,74 +805,206 @@
     };
 
     // =========================================================
-    // CARICAMENTO E SALVATAGGIO DATI LOCALI
+    // CARICAMENTO E SALVATAGGIO DATI LOCALI (CON MIGRAZIONE)
     // =========================================================
+    function normalizeRecord(raw, idx) {
+      if (!raw || typeof raw !== 'object') return null;
+      const isWishlist = Boolean(
+        raw.isWishlist === true ||
+        raw.type === 'wishlist' ||
+        raw.wishlist === true ||
+        raw.category === 'wishlist' ||
+        raw.section === 'wishlist'
+      );
+      const labelRaw = raw.labelNumber ?? raw.label ?? raw.sticker ?? raw.number ?? raw.code ?? '';
+      const rpmRaw = String(raw.rpm ?? raw.format ?? raw.speed ?? '33').replace(/[^0-9]/g, '');
+      const rpm = rpmRaw === '45' ? '45' : '33';
+      const priorityNum = Number(raw.priority);
+      const priority = [1, 2, 3].includes(priorityNum) ? priorityNum : 2;
+
+      return {
+        id: String(raw.id || ('rec_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6))),
+        labelNumber: String(labelRaw).trim(),
+        title: String(raw.title || raw.album || 'Senza titolo').trim(),
+        artist: String(raw.artist || raw.author || raw.band || 'Artista sconosciuto').trim(),
+        year: raw.year ? String(raw.year).trim() : '',
+        rpm,
+        isWishlist,
+        priority,
+        createdAt: Number(raw.createdAt) || Date.now()
+      };
+    }
+
     function loadData() {
-      try {
-        const rawRecords = localStorage.getItem(STORAGE_KEY_RECORDS);
-        if (rawRecords) {
-          const parsed = JSON.parse(rawRecords);
-          if (Array.isArray(parsed)) state.records = parsed;
-        }
-      } catch (e) { console.error('Errore lettura dischi:', e); }
+      // 1. Caricamento e migrazione dischi da eventuali chiavi storiche
+      const candidateKeys = [
+        STORAGE_KEY_RECORDS,
+        'vinylvault_records',
+        'vinylvault_data',
+        'my_vinyls_v1',
+        'my_vinyls',
+        'dischi_archivio',
+        'vinyl_records'
+      ];
 
-      try {
-        const rawSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
-        if (rawSettings) {
-          const s = JSON.parse(rawSettings);
-          if (s.themeMode) state.themeMode = s.themeMode;
-          if (typeof s.accentIndex === 'number') state.accentIndex = s.accentIndex;
-          if (s.activeSkinId !== undefined) state.activeSkinId = s.activeSkinId;
-          if (s.sortBy) state.sortBy = s.sortBy;
+      let foundRecords = null;
+      for (const key of candidateKeys) {
+        try {
+          const rawStr = localStorage.getItem(key);
+          if (!rawStr) continue;
+          const parsed = JSON.parse(rawStr);
+          if (Array.isArray(parsed)) {
+            foundRecords = parsed;
+            break;
+          } else if (parsed && Array.isArray(parsed.records)) {
+            foundRecords = parsed.records;
+            break;
+          }
+        } catch (e) {
+          console.warn('Errore lettura chiave:', key, e);
         }
-      } catch (e) { console.error('Errore lettura impostazioni:', e); }
+      }
 
-      try {
-        const rawSkins = localStorage.getItem(STORAGE_KEY_SKINS);
-        if (rawSkins) {
-          const skins = JSON.parse(rawSkins);
-          if (Array.isArray(skins)) state.savedSkins = skins;
-        }
-      } catch (e) { console.error('Errore lettura skin:', e); }
+      if (Array.isArray(foundRecords)) {
+        state.records = foundRecords
+          .map((item, i) => normalizeRecord(item, i))
+          .filter(Boolean);
+        saveRecords();
+      } else {
+        state.records = [];
+      }
 
+      // 2. Caricamento impostazioni tema
       try {
-        const rawAi = localStorage.getItem(STORAGE_KEY_AI);
-        if (rawAi) {
-          const ai = JSON.parse(rawAi);
-          if (ai.provider) state.aiProvider = ai.provider;
-          if (ai.keys) state.aiKeys = { ...state.aiKeys, ...ai.keys };
+        const sRaw = localStorage.getItem(STORAGE_KEY_SETTINGS);
+        if (sRaw) {
+          const s = JSON.parse(sRaw);
+          if (['auto', 'light', 'dark'].includes(s.themeMode)) state.themeMode = s.themeMode;
+          if (typeof s.accentIndex === 'number' && ACCENT_PRESETS[s.accentIndex]) state.accentIndex = s.accentIndex;
+          if (typeof s.activeSkinId === 'string' || s.activeSkinId === null) state.activeSkinId = s.activeSkinId;
+          if (['title', 'artist', 'label', 'year'].includes(s.sortBy)) state.sortBy = s.sortBy;
         }
-      } catch (e) { console.error('Errore lettura chiavi AI:', e); }
+      } catch (e) {
+        console.warn('Errore lettura impostazioni:', e);
+      }
+
+      // 3. Caricamento skin salvate
+      try {
+        const skinsRaw = localStorage.getItem(STORAGE_KEY_SKINS);
+        if (skinsRaw) {
+          const parsedSkins = JSON.parse(skinsRaw);
+          if (Array.isArray(parsedSkins)) state.savedSkins = parsedSkins;
+        }
+      } catch (e) {
+        console.warn('Errore lettura skin:', e);
+      }
+
+      // 4. Caricamento chiavi API AI
+      try {
+        const aiRaw = localStorage.getItem(STORAGE_KEY_AI);
+        if (aiRaw) {
+          const parsedAi = JSON.parse(aiRaw);
+          if (parsedAi.provider === 'groq' || parsedAi.provider === 'gemini') state.aiProvider = parsedAi.provider;
+          if (parsedAi.keys && typeof parsedAi.keys === 'object') {
+            state.aiKeys.gemini = String(parsedAi.keys.gemini || '');
+            state.aiKeys.groq = String(parsedAi.keys.groq || '');
+          }
+        }
+      } catch (e) {
+        console.warn('Errore lettura AI config:', e);
+      }
     }
 
     function saveRecords() {
-      localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(state.records));
+      try {
+        localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(state.records));
+      } catch (e) {
+        showToast('Errore nel salvataggio locale');
+      }
     }
 
     function saveSettings() {
-      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify({
-        themeMode: state.themeMode,
-        accentIndex: state.accentIndex,
-        activeSkinId: state.activeSkinId,
-        sortBy: state.sortBy
-      }));
+      try {
+        localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify({
+          themeMode: state.themeMode,
+          accentIndex: state.accentIndex,
+          activeSkinId: state.activeSkinId,
+          sortBy: state.sortBy
+        }));
+      } catch (e) {}
     }
 
-    function saveSkinsToStorage() {
-      localStorage.setItem(STORAGE_KEY_SKINS, JSON.stringify(state.savedSkins));
+    function saveSkins() {
+      try {
+        localStorage.setItem(STORAGE_KEY_SKINS, JSON.stringify(state.savedSkins));
+      } catch (e) {}
     }
 
-    function saveAiKeys() {
-      localStorage.setItem(STORAGE_KEY_AI, JSON.stringify({
-        provider: state.aiProvider,
-        keys: state.aiKeys
-      }));
+    function saveAiConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY_AI, JSON.stringify({
+          provider: state.aiProvider,
+          keys: state.aiKeys
+        }));
+      } catch (e) {}
     }
 
     // =========================================================
-    // MOTORE TEMA DINAMICO (GIORNO/NOTTE/AUTO + SKIN GRAFICHE)
+    // NOTIFICHE TOAST E UTILITÀ
     // =========================================================
-    function isNightTime() {
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
+      }, 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function cssColorToHex(colorStr, fallbackHex) {
+      if (!colorStr) return fallbackHex;
+      const trimmed = colorStr.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+      if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+        return '#' + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
+      }
+      const match = trimmed.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (match) {
+        const r = Math.min(255, parseInt(match[1], 10)).toString(16).padStart(2, '0');
+        const g = Math.min(255, parseInt(match[2], 10)).toString(16).padStart(2, '0');
+        const b = Math.min(255, parseInt(match[3], 10)).toString(16).padStart(2, '0');
+        return `#${r}${g}${b}`;
+      }
+      return fallbackHex;
+    }
+
+    function getNextLabelNumber() {
+      const nums = state.records
+        .filter(r => !r.isWishlist && r.labelNumber)
+        .map(r => parseInt(String(r.labelNumber).replace(/\D/g, ''), 10))
+        .filter(n => !isNaN(n));
+      const maxNum = nums.length ? Math.max(...nums) : 0;
+      return String(maxNum + 1).padStart(3, '0');
+    }
+
+    // =========================================================
+    // GESTIONE TEMA (AUTO / GIORNO / NOTTE) E SKIN GRAFICHE
+    // =========================================================
+    function isNightHour() {
       const h = new Date().getHours();
       return h >= 19 || h < 7;
     }
@@ -881,442 +1013,474 @@
       if (state.themeMode === 'dark') return true;
       if (state.themeMode === 'light') return false;
       const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      return isNightTime() || prefersDark;
-    }
-
-    function colorToHex(colorStr, fallback = '#0d9488') {
-      if (!colorStr) return fallback;
-      const trimmed = colorStr.trim();
-      if (trimmed.startsWith('#')) {
-        if (trimmed.length === 4) {
-          return '#' + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
-        }
-        return trimmed.slice(0, 7);
-      }
-      const m = trimmed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-      if (m) {
-        const r = Math.min(255, parseInt(m[1], 10)).toString(16).padStart(2, '0');
-        const g = Math.min(255, parseInt(m[2], 10)).toString(16).padStart(2, '0');
-        const b = Math.min(255, parseInt(m[3], 10)).toString(16).padStart(2, '0');
-        return `#${r}${g}${b}`;
-      }
-      return fallback;
+      return prefersDark || isNightHour();
     }
 
     function applyTheme() {
       const isDark = resolveIsDark();
-      const html = document.documentElement;
-      html.classList.toggle('dark', isDark);
-      html.style.colorScheme = isDark ? 'dark' : 'light';
+      const root = document.documentElement;
+      root.classList.toggle('dark', isDark);
+      root.style.colorScheme = isDark ? 'dark' : 'light';
 
-      const activeSkin = state.savedSkins.find(s => s.id === state.activeSkinId) || null;
-      const customCssEl = document.getElementById('skin-custom-css');
-
-      if (activeSkin) {
-        const palette = isDark ? (activeSkin.dark || activeSkin.light) : (activeSkin.light || activeSkin.dark);
-        const sticker = isDark ? (activeSkin.stickerDark || activeSkin.sticker) : (activeSkin.sticker || activeSkin.stickerDark);
-
-        html.style.setProperty('--font-main', activeSkin.font || "'Inter', system-ui, sans-serif");
-        html.style.setProperty('--card-radius', activeSkin.radius || '1rem');
-
-        if (sticker) {
-          html.style.setProperty('--sticker-bg', sticker.bg || '#fef08a');
-          html.style.setProperty('--sticker-text', sticker.text || '#18181b');
-          html.style.setProperty('--sticker-border', sticker.border || '#eab308');
-          html.style.setProperty('--sticker-radius', sticker.radius || '0.5rem');
-        }
-
-        if (palette) {
-          html.style.setProperty('--accent', palette.accent || '#0d9488');
-          html.style.setProperty('--accent-light', palette.accentLight || palette.accent || '#14b8a6');
-          html.style.setProperty('--accent-dark', palette.accentDark || palette.accent || '#0f766e');
-          html.style.setProperty('--accent-soft', palette.accentSoft || 'rgba(13, 148, 136, 0.15)');
-          html.style.setProperty('--body-bg', palette.bodyBg || (isDark ? '#09090b' : '#f8fafc'));
-          html.style.setProperty('--body-pattern', palette.bodyPattern || 'none');
-          html.style.setProperty('--body-pattern-size', palette.bodyPatternSize || 'auto');
-          html.style.setProperty('--header-bg', palette.headerBg || (isDark ? 'rgba(24,24,27,0.92)' : 'rgba(255,255,255,0.92)'));
-          html.style.setProperty('--nav-bg', palette.navBg || (isDark ? 'rgba(24,24,27,0.95)' : 'rgba(255,255,255,0.95)'));
-          html.style.setProperty('--card-bg', palette.cardBg || (isDark ? '#18181b' : '#ffffff'));
-          html.style.setProperty('--card-border', palette.cardBorder || (isDark ? '#27272a' : '#e2e8f0'));
-          html.style.setProperty('--card-border-width', palette.cardBorderWidth || '1px');
-          html.style.setProperty('--card-shadow', palette.cardShadow || 'none');
-          html.style.setProperty('--text-primary', palette.textPrimary || (isDark ? '#f4f4f5' : '#0f172a'));
-          html.style.setProperty('--text-secondary', palette.textSecondary || (isDark ? '#a1a1aa' : '#64748b'));
-          html.style.setProperty('--input-bg', palette.inputBg || (isDark ? '#27272a' : '#f1f5f9'));
-          html.style.setProperty('--sidebar-bg', palette.sidebarBg || (isDark ? 'rgba(24,24,27,0.88)' : 'rgba(255,255,255,0.88)'));
-        }
-
-        if (customCssEl) customCssEl.textContent = activeSkin.customCss || '';
-      } else {
-        const preset = ACCENT_PRESETS[state.accentIndex] || ACCENT_PRESETS[0];
-        html.style.setProperty('--font-main', "'Inter', system-ui, -apple-system, sans-serif");
-        html.style.setProperty('--card-radius', '1rem');
-        html.style.setProperty('--sticker-bg', '#fef08a');
-        html.style.setProperty('--sticker-text', '#18181b');
-        html.style.setProperty('--sticker-border', '#eab308');
-        html.style.setProperty('--sticker-radius', '0.5rem');
-        html.style.setProperty('--accent', preset.hex);
-        html.style.setProperty('--accent-light', preset.light);
-        html.style.setProperty('--accent-dark', preset.dark);
-        html.style.setProperty('--accent-soft', preset.soft);
-        html.style.setProperty('--body-bg', isDark ? '#09090b' : '#f8fafc');
-        html.style.setProperty('--body-pattern', 'none');
-        html.style.setProperty('--body-pattern-size', 'auto');
-        html.style.setProperty('--header-bg', isDark ? 'rgba(24, 24, 27, 0.92)' : 'rgba(255, 255, 255, 0.92)');
-        html.style.setProperty('--nav-bg', isDark ? 'rgba(24, 24, 27, 0.95)' : 'rgba(255, 255, 255, 0.95)');
-        html.style.setProperty('--card-bg', isDark ? '#18181b' : '#ffffff');
-        html.style.setProperty('--card-border', isDark ? '#27272a' : '#e2e8f0');
-        html.style.setProperty('--card-border-width', '1px');
-        html.style.setProperty('--card-shadow', isDark ? '0 4px 16px rgba(0,0,0,0.35)' : '0 2px 10px rgba(15,23,42,0.04)');
-        html.style.setProperty('--text-primary', isDark ? '#f4f4f5' : '#0f172a');
-        html.style.setProperty('--text-secondary', isDark ? '#a1a1aa' : '#64748b');
-        html.style.setProperty('--input-bg', isDark ? '#27272a' : '#f1f5f9');
-        html.style.setProperty('--sidebar-bg', isDark ? 'rgba(24, 24, 27, 0.88)' : 'rgba(255, 255, 255, 0.88)');
-        if (customCssEl) customCssEl.textContent = '';
-      }
-
-      // Aggiorna icona ed etichetta modalità tema
       const iconEl = document.getElementById('theme-icon');
       const badgeEl = document.getElementById('theme-badge');
       const statusEl = document.getElementById('auto-theme-status');
-      const modeIcons = { auto: '🌓', light: '☀️', dark: '🌙' };
-      const modeLabels = { auto: 'Auto', light: 'Giorno', dark: 'Notte' };
-      if (iconEl) iconEl.textContent = modeIcons[state.themeMode];
-      if (badgeEl) badgeEl.textContent = modeLabels[state.themeMode];
+
+      const icons = { auto: '🌓', light: '☀️', dark: '🌙' };
+      const labels = { auto: 'Auto', light: 'Giorno', dark: 'Notte' };
+      if (iconEl) iconEl.textContent = icons[state.themeMode] || '🌓';
+      if (badgeEl) badgeEl.textContent = labels[state.themeMode] || 'Auto';
       if (statusEl) {
         statusEl.textContent = state.themeMode === 'auto'
           ? `Tema Automatico attivo (${isDark ? 'Modalità Notte 19:00–07:00' : 'Modalità Giorno 07:00–19:00'})`
-          : `Tema manuale: ${modeLabels[state.themeMode]}`;
+          : `Tema manuale: ${labels[state.themeMode]}`;
       }
 
-      // Sincronizza colore barre di sistema Android
-      const computedHeader = getComputedStyle(html).getPropertyValue('--header-bg');
-      const metaColor = colorToHex(computedHeader, isDark ? '#18181b' : '#ffffff');
-      const metaTag = document.getElementById('meta-theme-color');
-      if (metaTag) metaTag.setAttribute('content', metaColor);
+      const activeSkin = state.savedSkins.find(s => s.id === state.activeSkinId) || null;
+      const customCssTag = document.getElementById('skin-custom-css');
+      const activeSkinBadge = document.getElementById('active-skin-badge');
+
+      if (activeSkin) {
+        const palette = isDark ? (activeSkin.dark || activeSkin.light || {}) : (activeSkin.light || activeSkin.dark || {});
+        const sticker = (isDark && activeSkin.stickerDark) ? activeSkin.stickerDark : (activeSkin.sticker || {});
+
+        root.style.setProperty('--accent', palette.accent || '#0d9488');
+        root.style.setProperty('--accent-light', palette.accentLight || palette.accent || '#14b8a6');
+        root.style.setProperty('--accent-dark', palette.accentDark || palette.accent || '#0f766e');
+        root.style.setProperty('--accent-soft', palette.accentSoft || 'rgba(13, 148, 136, 0.14)');
+        root.style.setProperty('--body-bg', palette.bodyBg || (isDark ? '#09090b' : '#f8fafc'));
+        root.style.setProperty('--body-pattern', palette.bodyPattern || 'none');
+        root.style.setProperty('--body-pattern-size', palette.bodyPatternSize || 'auto');
+        root.style.setProperty('--header-bg', palette.headerBg || (isDark ? 'rgba(24,24,27,0.92)' : 'rgba(255,255,255,0.92)'));
+        root.style.setProperty('--nav-bg', palette.navBg || (isDark ? 'rgba(24,24,27,0.95)' : 'rgba(255,255,255,0.95)'));
+        root.style.setProperty('--card-bg', palette.cardBg || (isDark ? '#18181b' : '#ffffff'));
+        root.style.setProperty('--card-border', palette.cardBorder || (isDark ? '#27272a' : '#e2e8f0'));
+        root.style.setProperty('--card-border-width', palette.cardBorderWidth || '1px');
+        root.style.setProperty('--card-shadow', palette.cardShadow || 'none');
+        root.style.setProperty('--text-primary', palette.textPrimary || (isDark ? '#f4f4f5' : '#0f172a'));
+        root.style.setProperty('--text-secondary', palette.textSecondary || (isDark ? '#a1a1aa' : '#64748b'));
+        root.style.setProperty('--input-bg', palette.inputBg || (isDark ? '#27272a' : '#f1f5f9'));
+        root.style.setProperty('--sidebar-bg', palette.sidebarBg || (isDark ? 'rgba(24,24,27,0.88)' : 'rgba(255,255,255,0.88)'));
+
+        root.style.setProperty('--font-main', activeSkin.font || "'Inter', system-ui, sans-serif");
+        root.style.setProperty('--card-radius', activeSkin.radius || '1rem');
+        root.style.setProperty('--sticker-bg', sticker.bg || '#fef08a');
+        root.style.setProperty('--sticker-text', sticker.text || '#18181b');
+        root.style.setProperty('--sticker-border', sticker.border || '#eab308');
+        root.style.setProperty('--sticker-radius', sticker.radius || '0.5rem');
+
+        if (customCssTag) customCssTag.textContent = activeSkin.customCss || '';
+        if (activeSkinBadge) activeSkinBadge.textContent = `${activeSkin.icon || '🎨'} ${activeSkin.name}`;
+
+        const barHex = cssColorToHex(palette.headerBg || palette.bodyBg, isDark ? '#18181b' : '#f8fafc');
+        const metaTheme = document.getElementById('meta-theme-color');
+        if (metaTheme) metaTheme.setAttribute('content', barHex);
+      } else {
+        const preset = ACCENT_PRESETS[state.accentIndex] || ACCENT_PRESETS[0];
+        root.style.setProperty('--accent', preset.hex);
+        root.style.setProperty('--accent-light', preset.light);
+        root.style.setProperty('--accent-dark', preset.dark);
+        root.style.setProperty('--accent-soft', preset.soft);
+        root.style.setProperty('--body-bg', isDark ? '#09090b' : '#f8fafc');
+        root.style.setProperty('--body-pattern', 'none');
+        root.style.setProperty('--body-pattern-size', 'auto');
+        root.style.setProperty('--header-bg', isDark ? 'rgba(24, 24, 27, 0.92)' : 'rgba(255, 255, 255, 0.92)');
+        root.style.setProperty('--nav-bg', isDark ? 'rgba(24, 24, 27, 0.95)' : 'rgba(255, 255, 255, 0.95)');
+        root.style.setProperty('--card-bg', isDark ? '#18181b' : '#ffffff');
+        root.style.setProperty('--card-border', isDark ? '#27272a' : '#e2e8f0');
+        root.style.setProperty('--card-border-width', '1px');
+        root.style.setProperty('--card-shadow', isDark ? '0 4px 16px rgba(0,0,0,0.35)' : '0 2px 10px rgba(15,23,42,0.04)');
+        root.style.setProperty('--text-primary', isDark ? '#f4f4f5' : '#0f172a');
+        root.style.setProperty('--text-secondary', isDark ? '#a1a1aa' : '#64748b');
+        root.style.setProperty('--input-bg', isDark ? '#27272a' : '#f1f5f9');
+        root.style.setProperty('--sidebar-bg', isDark ? 'rgba(24, 24, 27, 0.88)' : 'rgba(255, 255, 255, 0.88)');
+        root.style.setProperty('--font-main', "'Inter', system-ui, -apple-system, sans-serif");
+        root.style.setProperty('--card-radius', '1rem');
+        root.style.setProperty('--sticker-bg', '#fef08a');
+        root.style.setProperty('--sticker-text', '#18181b');
+        root.style.setProperty('--sticker-border', '#eab308');
+        root.style.setProperty('--sticker-radius', '0.5rem');
+
+        if (customCssTag) customCssTag.textContent = '';
+        if (activeSkinBadge) activeSkinBadge.textContent = 'Standard';
+
+        const metaTheme = document.getElementById('meta-theme-color');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#18181b' : '#ffffff');
+      }
+
+      renderPaletteSwatches();
+      renderSavedSkinsList();
+    }
+
+    function renderPaletteSwatches() {
+      const container = document.getElementById('accent-swatches');
+      if (!container) return;
+      container.innerHTML = ACCENT_PRESETS.map((preset, index) => {
+        const isSelected = !state.activeSkinId && state.accentIndex === index;
+        return `
+          <button type="button" data-accent-index="${index}" title="${escapeHtml(preset.name)}"
+            class="h-10 rounded-xl flex items-center justify-center transition active:scale-90 ${isSelected ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-zinc-900' : 'opacity-85 hover:opacity-100'}"
+            style="background-color: ${preset.hex};">
+            ${isSelected ? '<span class="text-white font-extrabold text-sm">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderSavedSkinsList() {
+      const container = document.getElementById('saved-skins-list');
+      if (!container) return;
+
+      const isStandardActive = !state.activeSkinId;
+      let html = `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-zinc-900 border ${isStandardActive ? 'border-accent' : 'border-slate-200 dark:border-zinc-700'}">
+          <button type="button" data-select-skin="standard" class="flex-1 text-left flex items-center gap-2">
+            <span>💿</span>
+            <div>
+              <p class="text-xs font-extrabold">Tema Standard Material</p>
+              <p class="text-[10px] opacity-60">Predefinito adattivo</p>
+            </div>
+          </button>
+          ${isStandardActive ? '<span class="text-[10px] font-extrabold text-accent px-2 py-0.5 rounded-md bg-accent-soft">Attiva</span>' : ''}
+        </div>
+      `;
+
+      state.savedSkins.forEach(skin => {
+        const isActive = state.activeSkinId === skin.id;
+        html += `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border ${isActive ? 'border-accent' : 'border-slate-200 dark:border-zinc-700'}">
+            <button type="button" data-select-skin="${escapeHtml(skin.id)}" class="flex-1 text-left flex items-center gap-2 min-w-0">
+              <span>${escapeHtml(skin.icon || '🎨')}</span>
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold truncate">${escapeHtml(skin.name)}</p>
+                <p class="text-[10px] opacity-60">Skin personalizzata offline</p>
+              </div>
+            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${isActive ? '<span class="text-[10px] font-extrabold text-accent px-2 py-0.5 rounded-md bg-accent-soft">Attiva</span>' : ''}
+              <button type="button" data-delete-skin="${escapeHtml(skin.id)}" title="Elimina skin"
+                class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 text-xs font-bold">✕</button>
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
     }
 
     // =========================================================
-    // GESTIONE FINESTRE MODALI + SWIPE TO DISMISS
+    // GESTIONE POPUP MODALI E SWIPE-TO-DISMISS
     // =========================================================
-    function showAnimatedModal(modalId) {
+    function showAnimatedModal(modalId, backdropId, panelId) {
       const modal = document.getElementById(modalId);
-      if (!modal) return;
-      const backdrop = modal.querySelector('.modal-backdrop');
-      const panel = modal.querySelector('.modal-panel');
+      const backdrop = document.getElementById(backdropId);
+      const panel = document.getElementById(panelId);
+      if (!modal || !backdrop || !panel) return;
 
       modal.classList.remove('hidden', 'pointer-events-none');
       modal.classList.add('flex');
-      if (backdrop) backdrop.classList.remove('pointer-events-none');
+      backdrop.classList.remove('pointer-events-none');
 
       requestAnimationFrame(() => {
-        if (backdrop) backdrop.classList.remove('opacity-0');
-        if (panel) {
-          panel.style.transform = '';
-          panel.classList.remove('translate-y-full', 'sm:translate-y-4', 'opacity-0');
-        }
+        backdrop.classList.remove('opacity-0');
+        backdrop.classList.add('opacity-100');
+        panel.style.transform = '';
+        panel.classList.remove('translate-y-full', 'sm:translate-y-4', 'opacity-0');
+        panel.classList.add('translate-y-0', 'opacity-100');
       });
     }
 
-    function hideAnimatedModal(modalId) {
+    function hideAnimatedModal(modalId, backdropId, panelId) {
       const modal = document.getElementById(modalId);
-      if (!modal) return;
-      const backdrop = modal.querySelector('.modal-backdrop');
-      const panel = modal.querySelector('.modal-panel');
+      const backdrop = document.getElementById(backdropId);
+      const panel = document.getElementById(panelId);
+      if (!modal || !backdrop || !panel) return;
 
-      if (backdrop) {
-        backdrop.classList.add('opacity-0', 'pointer-events-none');
-      }
-      if (panel) {
-        panel.style.transform = '';
-        panel.classList.add('translate-y-full', 'sm:translate-y-4', 'opacity-0');
-      }
+      backdrop.classList.remove('opacity-100');
+      backdrop.classList.add('opacity-0', 'pointer-events-none');
+      panel.style.transform = '';
+      panel.classList.remove('translate-y-0', 'opacity-100');
+      panel.classList.add('translate-y-full', 'sm:translate-y-4', 'opacity-0');
+      modal.classList.add('pointer-events-none');
 
       setTimeout(() => {
-        modal.classList.add('hidden', 'pointer-events-none');
+        modal.classList.add('hidden');
         modal.classList.remove('flex');
       }, 240);
     }
 
-    function initBottomSheetSwipe() {
-      const dragArea = document.getElementById('record-modal-drag-area');
-      const panel = document.getElementById('record-modal-panel');
-      const handle = document.getElementById('record-modal-handle');
+    function initBottomSheetSwipe(dragAreaId, panelId, handleId, onClose) {
+      const dragArea = document.getElementById(dragAreaId);
+      const panel = document.getElementById(panelId);
+      const handle = document.getElementById(handleId);
       if (!dragArea || !panel) return;
 
       let startY = 0;
-      let currentY = 0;
-      let dragging = false;
+      let currentDeltaY = 0;
+      let isDragging = false;
+      let startTime = 0;
 
       dragArea.addEventListener('touchstart', (e) => {
-        if (e.target.closest('button')) return;
+        if (!e.touches || e.touches.length !== 1) return;
         startY = e.touches[0].clientY;
-        currentY = startY;
-        dragging = true;
+        currentDeltaY = 0;
+        isDragging = true;
+        startTime = Date.now();
         panel.classList.add('dragging');
         if (handle) handle.classList.add('bg-accent');
       }, { passive: true });
 
       dragArea.addEventListener('touchmove', (e) => {
-        if (!dragging) return;
-        currentY = e.touches[0].clientY;
-        const deltaY = Math.max(0, currentY - startY);
-        panel.style.transform = `translateY(${deltaY}px)`;
+        if (!isDragging || !e.touches || e.touches.length !== 1) return;
+        const deltaY = e.touches[0].clientY - startY;
+        if (deltaY > 0) {
+          currentDeltaY = deltaY;
+          panel.style.transform = `translateY(${deltaY}px)`;
+        }
       }, { passive: true });
 
-      const endDrag = () => {
-        if (!dragging) return;
-        dragging = false;
+      const finishSwipe = () => {
+        if (!isDragging) return;
+        isDragging = false;
         panel.classList.remove('dragging');
         if (handle) handle.classList.remove('bg-accent');
-        const deltaY = currentY - startY;
-        if (deltaY > 95) {
-          hideAnimatedModal('record-modal');
+
+        const elapsed = Date.now() - startTime;
+        const isFastFlick = currentDeltaY > 45 && elapsed < 260;
+        if (currentDeltaY > 110 || isFastFlick) {
+          onClose();
         } else {
           panel.style.transform = '';
         }
       };
 
-      dragArea.addEventListener('touchend', endDrag);
-      dragArea.addEventListener('touchcancel', endDrag);
+      dragArea.addEventListener('touchend', finishSwipe);
+      dragArea.addEventListener('touchcancel', finishSwipe);
     }
 
     // =========================================================
-    // UTILITÀ E TOAST
-    // =========================================================
-    let toastTimer = null;
-    function showToast(msg) {
-      const toast = document.getElementById('toast');
-      if (!toast) return;
-      toast.textContent = msg;
-      toast.classList.remove('opacity-0');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        toast.classList.add('opacity-0');
-      }, 2400);
-    }
-
-    function getNextLabelNumber() {
-      const nums = state.records
-        .filter(r => !r.isWishlist && r.labelNumber)
-        .map(r => parseInt(String(r.labelNumber).replace(/\D/g, ''), 10))
-        .filter(n => !isNaN(n));
-      const next = nums.length > 0 ? Math.max(...nums) + 1 : 1;
-      return String(next).padStart(3, '0');
-    }
-
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    // =========================================================
-    // RENDER LISTA DISCHI E BARRA ALFABETICA
+    // RENDERING LISTA DISCHI E INDICE ALFABETICO
     // =========================================================
     function getFilteredRecords() {
-      const isWishTab = state.activeTab === 'wishlist';
       const q = state.searchQuery.trim().toLowerCase();
+      const isWishTab = state.activeTab === 'wishlist';
 
-      let list = state.records.filter(r => Boolean(r.isWishlist) === isWishTab);
-
-      if (state.filterFormat !== 'all') {
-        list = list.filter(r => String(r.rpm || '33') === state.filterFormat);
-      }
-
-      if (q) {
-        list = list.filter(r =>
-          (r.title && r.title.toLowerCase().includes(q)) ||
-          (r.artist && r.artist.toLowerCase().includes(q)) ||
-          (r.year && String(r.year).includes(q)) ||
-          (!r.isWishlist && r.labelNumber && String(r.labelNumber).toLowerCase().includes(q))
+      const list = state.records.filter(rec => {
+        if (Boolean(rec.isWishlist) !== isWishTab) return false;
+        if (state.filterFormat !== 'all' && rec.rpm !== state.filterFormat) return false;
+        if (!q) return true;
+        return (
+          rec.title.toLowerCase().includes(q) ||
+          rec.artist.toLowerCase().includes(q) ||
+          (rec.year && rec.year.includes(q)) ||
+          (!rec.isWishlist && rec.labelNumber && rec.labelNumber.toLowerCase().includes(q))
         );
-      }
+      });
 
-      if (isWishTab) {
-        list.sort((a, b) => {
-          const pa = Number(a.priority || 2);
-          const pb = Number(b.priority || 2);
-          if (pa !== pb) return pa - pb;
-          const oa = Number(a.wishlistOrder ?? 9999);
-          const ob = Number(b.wishlistOrder ?? 9999);
-          if (oa !== ob) return oa - ob;
-          return (a.title || '').localeCompare(b.title || '', 'it');
-        });
-      } else {
-        list.sort((a, b) => {
-          if (state.sortBy === 'artist') {
-            return (a.artist || '').localeCompare(b.artist || '', 'it') || (a.title || '').localeCompare(b.title || '', 'it');
-          }
-          if (state.sortBy === 'label') {
-            return String(a.labelNumber || '').localeCompare(String(b.labelNumber || ''), 'it', { numeric: true });
-          }
-          if (state.sortBy === 'year') {
-            return (Number(a.year) || 9999) - (Number(b.year) || 9999);
-          }
-          return (a.title || '').localeCompare(b.title || '', 'it');
-        });
-      }
+      list.sort((a, b) => {
+        if (isWishTab && state.sortBy === 'title') {
+          if (a.priority !== b.priority) return a.priority - b.priority;
+        }
+        if (state.sortBy === 'artist') {
+          const cmp = a.artist.localeCompare(b.artist, 'it', { sensitivity: 'base' });
+          return cmp !== 0 ? cmp : a.title.localeCompare(b.title, 'it', { sensitivity: 'base' });
+        }
+        if (state.sortBy === 'label' && !isWishTab) {
+          const na = parseInt(String(a.labelNumber).replace(/\D/g, ''), 10);
+          const nb = parseInt(String(b.labelNumber).replace(/\D/g, ''), 10);
+          if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+          return String(a.labelNumber).localeCompare(String(b.labelNumber), 'it', { numeric: true });
+        }
+        if (state.sortBy === 'year') {
+          const ya = parseInt(a.year, 10) || 9999;
+          const yb = parseInt(b.year, 10) || 9999;
+          return ya !== yb ? ya - yb : a.title.localeCompare(b.title, 'it', { sensitivity: 'base' });
+        }
+        return a.title.localeCompare(b.title, 'it', { sensitivity: 'base' });
+      });
 
       return list;
+    }
+
+    function getAlphaKey(record) {
+      const targetStr = state.sortBy === 'artist' ? record.artist : record.title;
+      const firstChar = (targetStr || '').trim().charAt(0).toUpperCase();
+      return /^[A-Z]$/.test(firstChar) ? firstChar : '#';
     }
 
     function renderRecords() {
       const container = document.getElementById('records-container');
       const emptyState = document.getElementById('empty-state');
       const wishlistToolbar = document.getElementById('wishlist-toolbar');
-      const isWishTab = state.activeTab === 'wishlist';
+      const headerSub = document.getElementById('header-subtitle');
+      const colBadge = document.getElementById('badge-collection-count');
+      const wishBadge = document.getElementById('badge-wishlist-count');
+      const backupWishBadge = document.getElementById('backup-wishlist-count');
 
-      const collectionCount = state.records.filter(r => !r.isWishlist).length;
-      const wishlistCount = state.records.filter(r => r.isWishlist).length;
+      const totalCollection = state.records.filter(r => !r.isWishlist).length;
+      const totalWishlist = state.records.filter(r => r.isWishlist).length;
 
-      document.getElementById('badge-collection-count').textContent = collectionCount;
-      document.getElementById('badge-wishlist-count').textContent = wishlistCount;
-      document.getElementById('backup-wishlist-count').textContent = `${wishlistCount} dischi`;
-      document.getElementById('header-subtitle').textContent = isWishTab
-        ? `${wishlistCount} ${wishlistCount === 1 ? 'disco desiderato' : 'dischi desiderati'}`
-        : `${collectionCount} ${collectionCount === 1 ? 'album' : 'album'} in collezione`;
+      if (colBadge) colBadge.textContent = totalCollection;
+      if (wishBadge) wishBadge.textContent = totalWishlist;
+      if (backupWishBadge) backupWishBadge.textContent = `${totalWishlist} dischi`;
+      if (headerSub) {
+        headerSub.textContent = state.activeTab === 'collection'
+          ? `${totalCollection} ${totalCollection === 1 ? 'album in collezione' : 'album in collezione'}`
+          : `${totalWishlist} ${totalWishlist === 1 ? 'disco nei preferiti' : 'dischi nei preferiti'}`;
+      }
 
-      wishlistToolbar.classList.toggle('hidden', !isWishTab);
-      document.getElementById('sort-select').classList.toggle('hidden', isWishTab);
+      if (wishlistToolbar) {
+        wishlistToolbar.classList.toggle('hidden', state.activeTab !== 'wishlist');
+      }
 
-      const list = getFilteredRecords();
+      const items = getFilteredRecords();
 
-      if (list.length === 0) {
+      if (!items.length) {
         container.innerHTML = '';
         emptyState.classList.remove('hidden');
         document.getElementById('empty-title').textContent = state.searchQuery
-          ? 'Nessun risultato trovato'
-          : (isWishTab ? 'Lista Preferiti vuota' : 'Nessun disco in collezione');
+          ? 'Nessun risultato per la ricerca'
+          : (state.activeTab === 'collection' ? 'Collezione ancora vuota' : 'Nessun disco nei preferiti');
         document.getElementById('empty-desc').textContent = state.searchQuery
-          ? 'Prova a cercare con un altro titolo, artista o numero.'
-          : 'Tocca il pulsante + in basso a destra per aggiungere un disco o usa lo scanner copertine AI.';
+          ? 'Prova a modificare i filtri o la parola cercata.'
+          : 'Tocca il pulsante + in basso a destra per aggiungere un disco oppure usa lo scanner AI.';
+        updateAlphabetActiveLetters([]);
         return;
       }
 
       emptyState.classList.add('hidden');
       const seenLetters = new Set();
 
-      container.innerHTML = list.map((rec, idx) => {
-        const sortSource = (!isWishTab && state.sortBy === 'artist') ? (rec.artist || '') : (rec.title || '');
-        const rawFirst = sortSource.trim().charAt(0).toUpperCase();
-        const letter = /[A-Z]/.test(rawFirst) ? rawFirst : '#';
-        const anchorAttr = !seenLetters.has(letter) ? `data-alpha-anchor="${letter}"` : '';
-        seenLetters.add(letter);
+      container.innerHTML = items.map(rec => {
+        const letter = getAlphaKey(rec);
+        let anchorAttr = '';
+        if (!seenLetters.has(letter)) {
+          seenLetters.add(letter);
+          anchorAttr = `data-alpha-anchor="${letter}"`;
+        }
 
-        const rpmLabel = `${rec.rpm || '33'} giri`;
-        const yearBadge = rec.year ? `<span class="opacity-65">• ${escapeHtml(rec.year)}</span>` : '';
+        const priorityMap = {
+          1: { label: '🔥 Alta', cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-400' },
+          2: { label: '⭐ Media', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+          3: { label: '💤 Bassa', cls: 'bg-slate-500/15 text-slate-600 dark:text-zinc-400' }
+        };
+        const prio = priorityMap[rec.priority] || priorityMap[2];
 
-        if (!isWishTab) {
-          const stickerHtml = rec.labelNumber
-            ? `<span class="sticker-badge px-2 py-0.5 text-xs font-mono font-extrabold shrink-0 tracking-tight">${escapeHtml(rec.labelNumber)}</span>`
-            : '';
+        return `
+          <article ${anchorAttr} data-edit-id="${escapeHtml(rec.id)}"
+            class="record-card p-3.5 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              ${!rec.isWishlist ? `
+                <span class="sticker-badge px-2.5 py-1 text-xs font-extrabold shrink-0">
+                  ${escapeHtml(rec.labelNumber || '---')}
+                </span>
+              ` : `
+                <span class="px-2 py-1 rounded-lg text-[11px] font-extrabold shrink-0 ${prio.cls}">
+                  ${prio.label}
+                </span>
+              `}
 
-          return `
-            <article ${anchorAttr} data-record-id="${rec.id}"
-              class="record-card p-3.5 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]">
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 min-w-0">
-                  ${stickerHtml}
-                  <h3 class="font-extrabold text-[15px] leading-snug truncate">${escapeHtml(rec.title)}</h3>
-                </div>
-                <div class="mt-1 flex items-center gap-1.5 text-xs font-medium opacity-80 truncate">
-                  <span class="truncate">${escapeHtml(rec.artist)}</span>
-                  ${yearBadge}
-                </div>
-              </div>
-              <span class="px-2 py-1 rounded-lg bg-accent-soft text-accent text-[11px] font-extrabold shrink-0">${rpmLabel}</span>
-            </article>
-          `;
-        } else {
-          const prio = Number(rec.priority || 2);
-          const prioMap = {
-            1: { label: '🔥 Alta', cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-300' },
-            2: { label: '⭐ Media', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
-            3: { label: '💤 Bassa', cls: 'bg-slate-500/15 text-slate-600 dark:text-zinc-300' }
-          };
-          const pInfo = prioMap[prio] || prioMap[2];
-
-          return `
-            <article ${anchorAttr} data-record-id="${rec.id}"
-              class="record-card p-3.5 flex items-center justify-between gap-2.5">
-              <div class="min-w-0 flex-1 cursor-pointer" data-action="edit">
-                <div class="flex items-center gap-1.5 mb-1">
-                  <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${pInfo.cls}">${pInfo.label}</span>
-                  <span class="px-2 py-0.5 rounded-md bg-accent-soft text-accent text-[10px] font-extrabold">${rpmLabel}</span>
-                </div>
-                <h3 class="font-extrabold text-[15px] leading-snug truncate">${escapeHtml(rec.title)}</h3>
-                <p class="mt-0.5 text-xs font-medium opacity-80 truncate">
-                  ${escapeHtml(rec.artist)} ${rec.year ? `• ${escapeHtml(rec.year)}` : ''}
+                <h3 class="text-sm font-extrabold leading-snug truncate">${escapeHtml(rec.title)}</h3>
+                <p class="text-xs font-medium opacity-75 truncate">
+                  ${escapeHtml(rec.artist)}${rec.year ? ` • <span class="font-bold">${escapeHtml(rec.year)}</span>` : ''}
                 </p>
               </div>
+            </div>
 
-              <div class="flex items-center gap-1 shrink-0">
-                <button type="button" data-action="move-up" title="Aumenta posizione"
-                  class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-xs font-bold ${idx === 0 ? 'opacity-30 pointer-events-none' : ''}">↑</button>
-                <button type="button" data-action="move-down" title="Abbassa posizione"
-                  class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-xs font-bold ${idx === list.length - 1 ? 'opacity-30 pointer-events-none' : ''}">↓</button>
-                <button type="button" data-action="acquire" title="Sposta in Collezione"
-                  class="px-2.5 h-7 rounded-lg bg-accent text-white text-[11px] font-extrabold active:scale-95 transition">
-                  Preso!
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-accent-soft text-accent">
+                ${escapeHtml(rec.rpm)} giri
+              </span>
+              ${rec.isWishlist ? `
+                <button type="button" data-promote-id="${escapeHtml(rec.id)}" title="Sposta in Collezione"
+                  class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-extrabold hover:bg-emerald-500/25">
+                  + Preso
                 </button>
-              </div>
-            </article>
-          `;
-        }
+              ` : ''}
+            </div>
+          </article>
+        `;
       }).join('');
+
+      updateAlphabetActiveLetters(Array.from(seenLetters));
     }
 
-    function initAlphabetBar() {
+    // =========================================================
+    // BARRA ALFABETICA LATERALE SCORRIBILE COL DITO
+    // =========================================================
+    const ALPHABET_CHARS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+
+    function buildAlphabetBar() {
       const bar = document.getElementById('alphabet-bar');
+      if (!bar) return;
+      bar.innerHTML = ALPHABET_CHARS.map(ch => `
+        <span data-letter="${ch}"
+          class="w-4 h-[15px] flex items-center justify-center text-[9px] font-extrabold leading-none opacity-40 transition-all">
+          ${ch}
+        </span>
+      `).join('');
+
       const bubble = document.getElementById('alphabet-bubble');
-      const letters = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
-
-      bar.innerHTML = letters.map(l =>
-        `<span data-letter="${l}" class="w-4 h-[14px] flex items-center justify-center text-[9px] font-extrabold opacity-75 leading-none">${l}</span>`
-      ).join('');
-
-      let activeLetter = null;
+      let hideBubbleTimer = null;
 
       function jumpToLetter(clientY) {
         const rect = bar.getBoundingClientRect();
+        if (rect.height <= 0) return;
         const ratio = Math.max(0, Math.min(0.999, (clientY - rect.top) / rect.height));
-        const index = Math.floor(ratio * letters.length);
-        const letter = letters[index];
+        const idx = Math.floor(ratio * ALPHABET_CHARS.length);
+        const letter = ALPHABET_CHARS[idx];
         if (!letter) return;
 
-        bubble.textContent = letter;
-        bubble.classList.remove('opacity-0', 'scale-75');
+        if (bubble) {
+          bubble.textContent = letter;
+          bubble.classList.remove('opacity-0', 'scale-75');
+          bubble.classList.add('opacity-100', 'scale-100');
+          clearTimeout(hideBubbleTimer);
+          hideBubbleTimer = setTimeout(() => {
+            bubble.classList.remove('opacity-100', 'scale-100');
+            bubble.classList.add('opacity-0', 'scale-75');
+          }, 550);
+        }
 
-        if (letter !== activeLetter) {
-          activeLetter = letter;
-          const target = document.querySelector(`[data-alpha-anchor="${letter}"]`);
-          if (target) {
-            target.scrollIntoView({ behavior: 'auto', block: 'center' });
-          }
+        const anchor = document.querySelector(`[data-alpha-anchor="${letter}"]`);
+        if (anchor) {
+          const headerOffset = 128;
+          const y = anchor.getBoundingClientRect().top + window.scrollY - headerOffset;
+          window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
         }
       }
 
-      function endScrub() {
-        activeLetter = null;
-        bubble.classList.add('opacity-0', 'scale-75');
-      }
-
       bar.addEventListener('touchstart', (e) => {
-        jumpToLetter(e.touches[0].clientY);
-      }, { passive: true });
+        if (e.touches && e.touches[0]) {
+          e.preventDefault();
+          jumpToLetter(e.touches[0].clientY);
+        }
+      }, { passive: false });
 
       bar.addEventListener('touchmove', (e) => {
-        jumpToLetter(e.touches[0].clientY);
-      }, { passive: true });
+        if (e.touches && e.touches[0]) {
+          e.preventDefault();
+          jumpToLetter(e.touches[0].clientY);
+        }
+      }, { passive: false });
 
-      bar.addEventListener('touchend', endScrub);
-      bar.addEventListener('touchcancel', endScrub);
       bar.addEventListener('click', (e) => {
         jumpToLetter(e.clientY);
-        setTimeout(endScrub, 450);
+      });
+    }
+
+    function updateAlphabetActiveLetters(activeLetters) {
+      const activeSet = new Set(activeLetters);
+      document.querySelectorAll('#alphabet-bar [data-letter]').forEach(el => {
+        const l = el.getAttribute('data-letter');
+        if (activeSet.has(l)) {
+          el.classList.remove('opacity-40');
+          el.classList.add('opacity-100', 'text-accent');
+        } else {
+          el.classList.add('opacity-40');
+          el.classList.remove('opacity-100', 'text-accent');
+        }
       });
     }
 
@@ -1325,39 +1489,46 @@
     // =========================================================
     function setModalDestination(dest) {
       state.modalDestination = dest;
-      const isWish = dest === 'wishlist';
       const btnCol = document.getElementById('dest-collection');
       const btnWish = document.getElementById('dest-wishlist');
+      const grpLabel = document.getElementById('group-label-number');
+      const grpPrio = document.getElementById('group-priority');
 
-      btnCol.className = isWish
-        ? 'py-2 rounded-xl text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition'
-        : 'py-2 rounded-xl text-xs font-extrabold bg-accent text-white shadow-xs transition';
-      btnWish.className = isWish
-        ? 'py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white shadow-xs transition'
-        : 'py-2 rounded-xl text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition';
-
-      document.getElementById('group-label-number').classList.toggle('hidden', isWish);
-      document.getElementById('group-priority').classList.toggle('hidden', !isWish);
+      if (dest === 'collection') {
+        btnCol.className = 'py-2 rounded-xl text-xs font-extrabold bg-accent text-white shadow-xs transition';
+        btnWish.className = 'py-2 rounded-xl text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition';
+        grpLabel.classList.remove('hidden');
+        grpPrio.classList.add('hidden');
+      } else {
+        btnWish.className = 'py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white shadow-xs transition';
+        btnCol.className = 'py-2 rounded-xl text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition';
+        grpLabel.classList.add('hidden');
+        grpPrio.classList.remove('hidden');
+      }
     }
 
     function setModalRpm(rpm) {
-      state.modalRpm = String(rpm) === '45' ? '45' : '33';
+      state.modalRpm = rpm === '45' ? '45' : '33';
       const b33 = document.getElementById('btn-rpm-33');
       const b45 = document.getElementById('btn-rpm-45');
-      b33.className = state.modalRpm === '33'
-        ? 'py-1.5 rounded-lg text-xs font-extrabold bg-accent text-white transition'
-        : 'py-1.5 rounded-lg text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition';
-      b45.className = state.modalRpm === '45'
-        ? 'py-1.5 rounded-lg text-xs font-extrabold bg-accent text-white transition'
-        : 'py-1.5 rounded-lg text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition';
+      if (state.modalRpm === '33') {
+        b33.className = 'py-1.5 rounded-lg text-xs font-extrabold bg-accent text-white transition';
+        b45.className = 'py-1.5 rounded-lg text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition';
+      } else {
+        b45.className = 'py-1.5 rounded-lg text-xs font-extrabold bg-accent text-white transition';
+        b33.className = 'py-1.5 rounded-lg text-xs font-extrabold text-slate-600 dark:text-zinc-300 transition';
+      }
     }
 
     function openRecordModal(record = null, prefill = null) {
       const form = document.getElementById('record-form');
-      form.reset();
+      if (form) form.reset();
+
+      const deleteBtn = document.getElementById('btn-delete-record');
+      const titleHeader = document.getElementById('modal-title');
 
       if (record) {
-        document.getElementById('modal-title').textContent = 'Modifica Disco';
+        titleHeader.textContent = 'Modifica Disco';
         document.getElementById('field-id').value = record.id;
         setModalDestination(record.isWishlist ? 'wishlist' : 'collection');
         document.getElementById('field-label').value = record.labelNumber || '';
@@ -1366,82 +1537,39 @@
         document.getElementById('field-artist').value = record.artist || '';
         document.getElementById('field-year').value = record.year || '';
         setModalRpm(record.rpm || '33');
-        document.getElementById('btn-delete-record').classList.remove('hidden');
+        deleteBtn.classList.remove('hidden');
       } else {
-        document.getElementById('modal-title').textContent = 'Nuovo Disco';
+        titleHeader.textContent = 'Nuovo Disco';
         document.getElementById('field-id').value = '';
-        const dest = (prefill && prefill.destination) || state.activeTab;
-        setModalDestination(dest);
+        const targetDest = (prefill && prefill.isWishlist !== undefined)
+          ? (prefill.isWishlist ? 'wishlist' : 'collection')
+          : state.activeTab;
+        setModalDestination(targetDest);
         document.getElementById('field-label').value = getNextLabelNumber();
         document.getElementById('field-priority').value = '2';
         document.getElementById('field-title').value = (prefill && prefill.title) || '';
         document.getElementById('field-artist').value = (prefill && prefill.artist) || '';
         document.getElementById('field-year').value = (prefill && prefill.year) || '';
         setModalRpm((prefill && prefill.rpm) || '33');
-        document.getElementById('btn-delete-record').classList.add('hidden');
+        deleteBtn.classList.add('hidden');
       }
 
-      showAnimatedModal('record-modal');
+      showAnimatedModal('record-modal', 'record-modal-backdrop', 'record-modal-panel');
+    }
+
+    function closeRecordModal() {
+      hideAnimatedModal('record-modal', 'record-modal-backdrop', 'record-modal-panel');
     }
 
     // =========================================================
-    // GESTIONE SKIN GRAFICHE E ACCENTI
+    // ESPORTAZIONE PDF LISTA PREFERITI
     // =========================================================
-    function renderPaletteModal() {
-      const swatchesEl = document.getElementById('accent-swatches');
-      swatchesEl.innerHTML = ACCENT_PRESETS.map((p, idx) => {
-        const selected = !state.activeSkinId && state.accentIndex === idx;
-        return `
-          <button type="button" data-accent-idx="${idx}" title="${p.name}"
-            style="background-color: ${p.hex}"
-            class="h-10 rounded-xl flex items-center justify-center text-white font-bold text-xs shadow-xs active:scale-90 transition ${selected ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white' : ''}">
-            ${selected ? '✓' : ''}
-          </button>
-        `;
-      }).join('');
-
-      const activeSkin = state.savedSkins.find(s => s.id === state.activeSkinId);
-      document.getElementById('active-skin-badge').textContent = activeSkin ? `${activeSkin.icon || '🎨'} ${activeSkin.name}` : 'Standard';
-
-      const listEl = document.getElementById('saved-skins-list');
-      let html = `
-        <div class="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-zinc-900 border ${!state.activeSkinId ? 'border-accent' : 'border-slate-200 dark:border-zinc-700'}">
-          <button type="button" data-select-skin="" class="flex items-center gap-2 text-xs font-extrabold flex-1 text-left">
-            <span>💿</span>
-            <span>Skin Standard (Material You)</span>
-          </button>
-          ${!state.activeSkinId ? '<span class="text-[10px] font-bold text-accent">Attiva</span>' : ''}
-        </div>
-      `;
-
-      state.savedSkins.forEach(skin => {
-        const isActive = state.activeSkinId === skin.id;
-        html += `
-          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border ${isActive ? 'border-accent' : 'border-slate-200 dark:border-zinc-700'}">
-            <button type="button" data-select-skin="${escapeHtml(skin.id)}" class="flex items-center gap-2 text-xs font-extrabold flex-1 text-left truncate">
-              <span>${escapeHtml(skin.icon || '🎨')}</span>
-              <span class="truncate">${escapeHtml(skin.name)}</span>
-            </button>
-            <div class="flex items-center gap-1.5 shrink-0">
-              ${isActive ? '<span class="text-[10px] font-bold text-accent">Attiva</span>' : ''}
-              <button type="button" data-delete-skin="${escapeHtml(skin.id)}" class="p-1 text-rose-500 text-xs font-bold" title="Rimuovi skin">✕</button>
-            </div>
-          </div>
-        `;
-      });
-
-      listEl.innerHTML = html;
-    }
-
-    // =========================================================
-    // ESPORTAZIONE LISTA PREFERITI IN PDF
-    // =========================================================
-    function exportWishlistPDF() {
+    function exportWishlistPdf() {
       const wishlist = state.records
         .filter(r => r.isWishlist)
-        .sort((a, b) => Number(a.priority || 2) - Number(b.priority || 2));
+        .sort((a, b) => a.priority - b.priority || a.title.localeCompare(b.title, 'it'));
 
-      if (wishlist.length === 0) {
+      if (!wishlist.length) {
         showToast('La lista Preferiti è vuota!');
         return;
       }
@@ -1452,428 +1580,462 @@
       }
 
       const { jsPDF } = window.jspdf;
-      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-      const today = new Date().toLocaleDateString('it-IT');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
       doc.setFillColor(13, 148, 136);
       doc.rect(0, 0, 210, 26, 'F');
       doc.setTextColor(255, 255, 255);
-      doc.setFontSize(16);
+      doc.setFontSize(17);
       doc.setFont('helvetica', 'bold');
-      doc.text('I Miei Dischi — Lista Preferiti', 14, 12);
+      doc.text('I Miei Dischi — Lista Preferiti (Desideri)', 14, 15);
       doc.setFontSize(9);
       doc.setFont('helvetica', 'normal');
-      doc.text(`Esportato il ${today} • Totale: ${wishlist.length} dischi`, 14, 19);
+      doc.text(`Generato il ${new Date().toLocaleDateString('it-IT')} • Totale: ${wishlist.length} dischi`, 14, 21);
 
       let y = 36;
-      const prioNames = { 1: 'ALTA', 2: 'MEDIA', 3: 'BASSA' };
+      const prioLabels = { 1: 'ALTA', 2: 'MEDIA', 3: 'BASSA' };
 
       wishlist.forEach((item, idx) => {
         if (y > 275) {
           doc.addPage();
           y = 20;
         }
-        const prio = Number(item.priority || 2);
-        if (prio === 1) doc.setTextColor(225, 29, 72);
-        else if (prio === 2) doc.setTextColor(217, 119, 6);
-        else doc.setTextColor(100, 116, 139);
-
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`${idx + 1}. [${prioNames[prio] || 'MEDIA'}]`, 14, y);
+        doc.setDrawColor(226, 232, 240);
+        doc.line(14, y + 6, 196, y + 6);
 
         doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
         doc.setFontSize(10);
-        doc.text(`${item.title || 'Senza titolo'}`, 44, y);
+        const lineTitle = `${idx + 1}. [${prioLabels[item.priority] || 'MEDIA'}] ${item.title}`;
+        doc.text(doc.splitTextToSize(lineTitle, 135)[0], 14, y);
 
-        doc.setTextColor(80, 90, 105);
-        doc.setFontSize(9);
         doc.setFont('helvetica', 'normal');
-        const sub = `${item.artist || 'Artista sconosciuto'}${item.year ? ' (' + item.year + ')' : ''} • ${item.rpm || '33'} giri`;
-        doc.text(sub, 44, y + 5);
+        doc.setFontSize(9);
+        doc.setTextColor(71, 85, 105);
+        const meta = `${item.artist}${item.year ? ' (' + item.year + ')' : ''} • ${item.rpm} giri`;
+        doc.text(meta, 14, y + 4.3);
 
-        doc.setDrawColor(230, 232, 236);
-        doc.line(14, y + 8, 196, y + 8);
-        y += 14;
+        y += 12;
       });
 
-      const filename = `preferiti-vinili-${new Date().toISOString().slice(0, 10)}.pdf`;
-      doc.save(filename);
-      showToast('📄 PDF Preferiti scaricato!');
+      doc.save(`Preferiti_Vinili_${new Date().toISOString().slice(0, 10)}.pdf`);
+      showToast('PDF dei Preferiti scaricato!');
     }
 
     // =========================================================
-    // BACKUP JSON SU GOOGLE DRIVE / RIPRISTINO
+    // BACKUP JSON / GOOGLE DRIVE
     // =========================================================
-    async function exportBackupToDrive() {
+    async function exportBackupJson() {
       const payload = {
         app: 'VinylVault',
-        version: 1,
         exportedAt: new Date().toISOString(),
-        records: state.records,
-        savedSkins: state.savedSkins
+        records: state.records
       };
       const jsonStr = JSON.stringify(payload, null, 2);
-      const filename = `vinylvault-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const fileName = `VinylVault_Backup_${new Date().toISOString().slice(0, 10)}.json`;
       const blob = new Blob([jsonStr], { type: 'application/json' });
-      const file = new File([blob], filename, { type: 'application/json' });
 
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (navigator.share && navigator.canShare) {
         try {
-          await navigator.share({
-            files: [file],
-            title: 'Backup I Miei Dischi',
-            text: 'Backup collezione dischi in vinile'
-          });
-          showToast('☁️ Backup pronto per Google Drive!');
-          return;
+          const file = new File([blob], fileName, { type: 'application/json' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: 'Backup I Miei Dischi',
+              text: 'Archivio dischi in vinile (VinylVault)',
+              files: [file]
+            });
+            showToast('Backup pronto per Google Drive!');
+            return;
+          }
         } catch (err) {
-          if (err.name === 'AbortError') return;
+          if (err && err.name === 'AbortError') return;
         }
       }
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast('📥 Backup scaricato! Caricalo su Google Drive.');
+      showToast('File di backup scaricato!');
     }
 
-    // =========================================================
-    // MOTORE RICONOSCIMENTO COPERTINE AI (GEMINI & GROQ)
-    // =========================================================
-    function syncSettingsApiKeyFields() {
-      const gemInput = document.getElementById('settings-gemini-key');
-      const groqInput = document.getElementById('settings-groq-key');
-      const gemBadge = document.getElementById('settings-gemini-badge');
-      const groqBadge = document.getElementById('settings-groq-badge');
-      if (gemInput) gemInput.value = state.aiKeys.gemini || '';
-      if (groqInput) groqInput.value = state.aiKeys.groq || '';
-      if (gemBadge) gemBadge.classList.toggle('hidden', !state.aiKeys.gemini);
-      if (groqBadge) groqBadge.classList.toggle('hidden', !state.aiKeys.groq);
-    }
-
-    function initAiScanner() {
-      const btnOpen = document.getElementById('fab-ai-scan');
-      const btnClose = document.getElementById('btn-close-ai-scan');
-      const backdrop = document.getElementById('ai-scan-backdrop');
-      const btnGemini = document.getElementById('ai-provider-gemini');
-      const btnGroq = document.getElementById('ai-provider-groq');
-      const keyLabel = document.getElementById('ai-key-label');
-      const keyInput = document.getElementById('ai-api-key-input');
-      const keySavedBadge = document.getElementById('ai-key-saved-badge');
-      const btnSaveKey = document.getElementById('btn-save-ai-key');
-      const inputCam = document.getElementById('input-cover-camera');
-      const inputGal = document.getElementById('input-cover-gallery');
-      const previewWrapper = document.getElementById('ai-preview-wrapper');
-      const previewImg = document.getElementById('ai-cover-preview');
-      const btnAnalyze = document.getElementById('btn-run-ai-analysis');
-      const loadingState = document.getElementById('ai-loading-state');
-      const loadingText = document.getElementById('ai-loading-text');
-      const errorBox = document.getElementById('ai-error-box');
-      const resultBox = document.getElementById('ai-result-box');
-
-      function updateProviderUI() {
-        const isGemini = state.aiProvider === 'gemini';
-        btnGemini.className = isGemini
-          ? 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-white dark:bg-zinc-900 shadow-xs text-indigo-600 dark:text-indigo-400'
-          : 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 text-slate-500 dark:text-zinc-400';
-        btnGroq.className = !isGemini
-          ? 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-white dark:bg-zinc-900 shadow-xs text-orange-600 dark:text-orange-400'
-          : 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 text-slate-500 dark:text-zinc-400';
-
-        keyLabel.textContent = isGemini ? 'API Key Google Gemini' : 'API Key Groq Vision';
-        keyInput.placeholder = isGemini ? 'AIzaSy...' : 'gsk_...';
-        const savedKey = state.aiKeys[state.aiProvider] || '';
-        keyInput.value = savedKey;
-        keySavedBadge.classList.toggle('hidden', !savedKey);
-      }
-
-      btnOpen.addEventListener('click', () => {
-        updateProviderUI();
-        errorBox.classList.add('hidden');
-        showAnimatedModal('ai-scan-modal');
-      });
-
-      btnClose.addEventListener('click', () => hideAnimatedModal('ai-scan-modal'));
-      backdrop.addEventListener('click', () => hideAnimatedModal('ai-scan-modal'));
-
-      btnGemini.addEventListener('click', () => {
-        state.aiProvider = 'gemini';
-        saveAiKeys();
-        updateProviderUI();
-      });
-
-      btnGroq.addEventListener('click', () => {
-        state.aiProvider = 'groq';
-        saveAiKeys();
-        updateProviderUI();
-      });
-
-      btnSaveKey.addEventListener('click', () => {
-        const val = keyInput.value.trim();
-        state.aiKeys[state.aiProvider] = val;
-        saveAiKeys();
-        syncSettingsApiKeyFields();
-        keySavedBadge.classList.toggle('hidden', !val);
-        showToast(val ? `🔑 API Key ${state.aiProvider === 'gemini' ? 'Gemini' : 'Groq'} salvata` : '🔑 API Key rimossa');
-      });
-
-      function compressImageFile(file) {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const img = new Image();
-            img.onload = () => {
-              const maxDim = 1024;
-              let w = img.width;
-              let h = img.height;
-              if (w > maxDim || h > maxDim) {
-                if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-                else { w = Math.round((w * maxDim) / h); h = maxDim; }
-              }
-              const canvas = document.createElement('canvas');
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(img, 0, 0, w, h);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-              resolve({
-                dataUrl,
-                base64: dataUrl.split(',')[1],
-                mime: 'image/jpeg'
-              });
-            };
-            img.onerror = reject;
-            img.src = reader.result;
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-      }
-
-      async function handleCoverSelected(e) {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
+    function importBackupFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
         try {
-          const compressed = await compressImageFile(file);
-          state.aiCurrentImageBase64 = compressed.base64;
-          state.aiCurrentImageMime = compressed.mime;
-          previewImg.src = compressed.dataUrl;
-          previewWrapper.classList.remove('hidden');
-          resultBox.classList.add('hidden');
-          errorBox.classList.add('hidden');
-        } catch (err) {
-          errorBox.textContent = 'Impossibile leggere l’immagine selezionata.';
-          errorBox.classList.remove('hidden');
-        }
-        e.target.value = '';
-      }
+          const parsed = JSON.parse(e.target.result);
+          const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.records) ? parsed.records : null);
+          if (!rawList) {
+            showToast('Formato file backup non valido');
+            return;
+          }
+          const normalized = rawList.map((r, i) => normalizeRecord(r, i)).filter(Boolean);
+          const modeEl = document.querySelector('input[name="import-mode"]:checked');
+          const mode = modeEl ? modeEl.value : 'replace';
 
-      inputCam.addEventListener('change', handleCoverSelected);
-      inputGal.addEventListener('change', handleCoverSelected);
-
-      btnAnalyze.addEventListener('click', async () => {
-        const apiKey = (keyInput.value || state.aiKeys[state.aiProvider] || '').trim();
-        if (!apiKey) {
-          errorBox.textContent = `Inserisci prima la tua API Key ${state.aiProvider === 'gemini' ? 'Google Gemini' : 'Groq'} per avviare il riconoscimento.`;
-          errorBox.classList.remove('hidden');
-          return;
-        }
-        if (!state.aiCurrentImageBase64) return;
-
-        state.aiKeys[state.aiProvider] = apiKey;
-        saveAiKeys();
-        syncSettingsApiKeyFields();
-
-        errorBox.classList.add('hidden');
-        resultBox.classList.add('hidden');
-        loadingState.classList.remove('hidden');
-        loadingText.textContent = state.aiProvider === 'gemini'
-          ? 'Analisi con Google Gemini in corso...'
-          : 'Analisi ultra-rapida con Groq Vision...';
-
-        const promptText = `Analizza questa copertina di disco in vinile e rispondi ESCLUSIVAMENTE con un oggetto JSON valido con queste chiavi esatte:
-{
-  "title": "Titolo esatto dell'album o singolo",
-  "artist": "Nome dell'artista o band",
-  "year": "Anno di prima pubblicazione a 4 cifre (es. 1973, oppure vuoto se incerto)",
-  "rpm": "33 oppure 45",
-  "rarity": "Comune | Non comune | Raro | Molto Raro | Pezzo da collezione",
-  "rarityNotes": "Breve descrizione in italiano (max 2 frasi) sulla rarità, prime stampe da cercare o valore indicativo per collezionisti."
-}`;
-
-        try {
-          let parsedJson = null;
-
-          if (state.aiProvider === 'gemini') {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const resp = await fetch(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{
-                  parts: [
-                    { text: promptText },
-                    { inline_data: { mime_type: state.aiCurrentImageMime, data: state.aiCurrentImageBase64 } }
-                  ]
-                }],
-                generationConfig: {
-                  responseMimeType: 'application/json'
-                }
-              })
-            });
-            const data = await resp.json();
-            if (!resp.ok) throw new Error(data.error?.message || 'Errore API Google Gemini');
-            const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-            parsedJson = JSON.parse(rawText);
+          if (mode === 'merge') {
+            const existingKeys = new Set(state.records.map(r => `${r.title.toLowerCase()}|${r.artist.toLowerCase()}`));
+            const added = normalized.filter(r => !existingKeys.has(`${r.title.toLowerCase()}|${r.artist.toLowerCase()}`));
+            state.records = [...state.records, ...added];
+            showToast(`Uniti ${added.length} nuovi dischi!`);
           } else {
-            const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`
-              },
-              body: JSON.stringify({
-                model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-                response_format: { type: 'json_object' },
-                messages: [{
-                  role: 'user',
-                  content: [
-                    { type: 'text', text: promptText },
-                    { type: 'image_url', image_url: { url: `data:${state.aiCurrentImageMime};base64,${state.aiCurrentImageBase64}` } }
-                  ]
-                }]
-              })
-            });
-            const data = await resp.json();
-            if (!resp.ok) throw new Error(data.error?.message || 'Errore API Groq Vision');
-            const rawText = data.choices?.[0]?.message?.content || '{}';
-            parsedJson = JSON.parse(rawText);
+            state.records = normalized;
+            showToast(`Ripristinati ${normalized.length} dischi!`);
           }
 
-          state.aiLastResult = {
-            title: parsedJson.title || 'Album non identificato',
-            artist: parsedJson.artist || 'Artista sconosciuto',
-            year: parsedJson.year ? String(parsedJson.year).replace(/\D/g, '').slice(0, 4) : '',
-            rpm: String(parsedJson.rpm) === '45' ? '45' : '33',
-            rarity: parsedJson.rarity || 'Comune',
-            rarityNotes: parsedJson.rarityNotes || 'Nessuna nota aggiuntiva disponibile.'
-          };
-
-          renderAiResult(state.aiLastResult);
+          saveRecords();
+          renderRecords();
+          hideAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
         } catch (err) {
-          errorBox.textContent = `Errore durante l'analisi: ${err.message}`;
-          errorBox.classList.remove('hidden');
-        } finally {
-          loadingState.classList.add('hidden');
+          showToast('Errore nella lettura del file JSON');
         }
-      });
-
-      function renderAiResult(res) {
-        document.getElementById('ai-res-title').textContent = res.title;
-        document.getElementById('ai-res-artist').textContent = res.artist;
-        document.getElementById('ai-res-format').textContent = `${res.rpm} giri`;
-        document.getElementById('ai-res-year').textContent = res.year ? `Anno: ${res.year}` : 'Anno: N/D';
-        document.getElementById('ai-res-rarity-notes').textContent = res.rarityNotes;
-
-        const rarityBadge = document.getElementById('ai-res-rarity-badge');
-        rarityBadge.textContent = res.rarity;
-        const rLower = res.rarity.toLowerCase();
-        if (rLower.includes('molto') || rLower.includes('collezione')) {
-          rarityBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-500/15 text-purple-600 dark:text-purple-300';
-        } else if (rLower.includes('raro') && !rLower.includes('non')) {
-          rarityBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300';
-        } else {
-          rarityBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
-        }
-
-        // Controllo presenza nel proprio archivio
-        const normTitle = res.title.toLowerCase().trim();
-        const normArtist = res.artist.toLowerCase().trim();
-        const match = state.records.find(r => {
-          const rt = (r.title || '').toLowerCase().trim();
-          const ra = (r.artist || '').toLowerCase().trim();
-          return (rt && normTitle && (rt.includes(normTitle) || normTitle.includes(rt))) &&
-                 (ra && normArtist && (ra.includes(normArtist) || normArtist.includes(ra)));
-        });
-
-        const ownedBanner = document.getElementById('ai-owned-banner');
-        if (match && !match.isWishlist) {
-          ownedBanner.className = 'p-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
-          ownedBanner.textContent = `✅ Già nella tua Collezione! (Etichetta #${match.labelNumber || 'S/N'})`;
-        } else if (match && match.isWishlist) {
-          ownedBanner.className = 'p-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 bg-rose-500/15 text-rose-700 dark:text-rose-300';
-          ownedBanner.textContent = '❤️ È già nella tua lista Preferiti!';
-        } else {
-          ownedBanner.className = 'p-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 bg-sky-500/15 text-sky-700 dark:text-sky-300';
-          ownedBanner.textContent = '🆕 Non ancora presente nel tuo archivio';
-        }
-
-        resultBox.classList.remove('hidden');
-      }
-
-      document.getElementById('btn-ai-add-collection').addEventListener('click', () => {
-        if (!state.aiLastResult) return;
-        hideAnimatedModal('ai-scan-modal');
-        openRecordModal(null, { ...state.aiLastResult, destination: 'collection' });
-      });
-
-      document.getElementById('btn-ai-add-wishlist').addEventListener('click', () => {
-        if (!state.aiLastResult) return;
-        hideAnimatedModal('ai-scan-modal');
-        openRecordModal(null, { ...state.aiLastResult, destination: 'wishlist' });
-      });
+      };
+      reader.readAsText(file);
     }
 
     // =========================================================
-    // INIZIALIZZAZIONE EVENTI E AVVIO APP
+    // SCANNER COPERTINA AI (GOOGLE GEMINI & GROQ VISION)
     // =========================================================
-    function initApp() {
-      loadData();
-      applyTheme();
-      initAlphabetBar();
-      initBottomSheetSwipe();
-      initAiScanner();
+    function syncAiKeyInputs() {
+      const providerKey = state.aiKeys[state.aiProvider] || '';
+      const scanInput = document.getElementById('ai-api-key-input');
+      const scanLabel = document.getElementById('ai-key-label');
+      const scanBadge = document.getElementById('ai-key-saved-badge');
+      const btnGem = document.getElementById('ai-provider-gemini');
+      const btnGroq = document.getElementById('ai-provider-groq');
 
-      document.getElementById('sort-select').value = state.sortBy;
-      renderRecords();
-
-      // Cambio Tab Collezione / Preferiti
-      const tabCol = document.getElementById('tab-collection');
-      const tabWish = document.getElementById('tab-wishlist');
-
-      function switchTab(tab) {
-        state.activeTab = tab;
-        const isWish = tab === 'wishlist';
-        tabCol.className = !isWish
-          ? 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition bg-accent text-white shadow-xs'
-          : 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition opacity-70 hover:opacity-100';
-        tabWish.className = isWish
-          ? 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition bg-rose-600 text-white shadow-xs'
-          : 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition opacity-70 hover:opacity-100';
-        renderRecords();
+      if (state.aiProvider === 'gemini') {
+        btnGem.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-white dark:bg-zinc-900 shadow-xs text-indigo-600 dark:text-indigo-400';
+        btnGroq.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 text-slate-500 dark:text-zinc-400';
+        if (scanLabel) scanLabel.textContent = 'API Key Google Gemini';
+      } else {
+        btnGroq.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-white dark:bg-zinc-900 shadow-xs text-orange-600 dark:text-orange-400';
+        btnGem.className = 'py-2 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 text-slate-500 dark:text-zinc-400';
+        if (scanLabel) scanLabel.textContent = 'API Key Groq Vision';
       }
 
-      tabCol.addEventListener('click', () => switchTab('collection'));
-      tabWish.addEventListener('click', () => switchTab('wishlist'));
+      if (scanInput) scanInput.value = providerKey;
+      if (scanBadge) scanBadge.classList.toggle('hidden', !providerKey);
+
+      // Sincronizza anche i campi nella finestra Impostazioni
+      const setGem = document.getElementById('settings-gemini-key');
+      const setGroq = document.getElementById('settings-groq-key');
+      const setGemBadge = document.getElementById('settings-gemini-badge');
+      const setGroqBadge = document.getElementById('settings-groq-badge');
+      if (setGem) setGem.value = state.aiKeys.gemini || '';
+      if (setGroq) setGroq.value = state.aiKeys.groq || '';
+      if (setGemBadge) setGemBadge.classList.toggle('hidden', !state.aiKeys.gemini);
+      if (setGroqBadge) setGroqBadge.classList.toggle('hidden', !state.aiKeys.groq);
+    }
+
+    function handleCoverImageSelected(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1024;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          state.aiCurrentImageBase64 = dataUrl.split(',')[1];
+          state.aiCurrentImageMime = 'image/jpeg';
+
+          const previewImg = document.getElementById('ai-cover-preview');
+          const previewWrap = document.getElementById('ai-preview-wrapper');
+          const resultBox = document.getElementById('ai-result-box');
+          const errorBox = document.getElementById('ai-error-box');
+
+          if (previewImg) previewImg.src = dataUrl;
+          if (previewWrap) previewWrap.classList.remove('hidden');
+          if (resultBox) resultBox.classList.add('hidden');
+          if (errorBox) errorBox.classList.add('hidden');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function runCoverAnalysis() {
+      const apiKey = (state.aiKeys[state.aiProvider] || '').trim();
+      const errorBox = document.getElementById('ai-error-box');
+      const loadingBox = document.getElementById('ai-loading-state');
+      const resultBox = document.getElementById('ai-result-box');
+
+      errorBox.classList.add('hidden');
+      resultBox.classList.add('hidden');
+
+      if (!apiKey) {
+        errorBox.textContent = `Inserisci prima la tua API Key di ${state.aiProvider === 'gemini' ? 'Google Gemini' : 'Groq'}.`;
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      if (!state.aiCurrentImageBase64) {
+        errorBox.textContent = 'Seleziona o scatta prima la foto di una copertina.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      loadingBox.classList.remove('hidden');
+      document.getElementById('ai-loading-text').textContent = state.aiProvider === 'gemini'
+        ? 'Google Gemini sta analizzando la copertina...'
+        : 'Groq Vision sta analizzando la copertina...';
+
+      const promptText = `Analizza questa immagine di un disco in vinile e restituisci SOLO un oggetto JSON valido con queste chiavi esatte:
+{
+  "title": "Titolo dell'album o singolo",
+  "artist": "Nome dell'artista o band",
+  "year": "Anno prima uscita (4 cifre, es. 1973, oppure stringa vuota)",
+  "rpm": "33 oppure 45",
+  "rarity": "Comune | Non comune | Raro | Molto raro / Da collezione",
+  "rarityNotes": "Breve nota in italiano su rarità, eventuali prime stampe e valore indicativo per collezionisti"
+}`;
+
+      try {
+        let parsedJson = null;
+
+        if (state.aiProvider === 'gemini') {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: promptText },
+                  { inline_data: { mime_type: state.aiCurrentImageMime, data: state.aiCurrentImageBase64 } }
+                ]
+              }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error?.message || 'Errore risposta Google Gemini');
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          parsedJson = JSON.parse(text.replace(/```json|```/g, '').trim());
+        } else {
+          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${apiKey}`
+            },
+            body: JSON.stringify({
+              model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+              messages: [{
+                role: 'user',
+                content: [
+                  { type: 'text', text: promptText },
+                  { type: 'image_url', image_url: { url: `data:${state.aiCurrentImageMime};base64,${state.aiCurrentImageBase64}` } }
+                ]
+              }],
+              response_format: { type: 'json_object' },
+              temperature: 0.2
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error?.message || 'Errore risposta Groq Vision');
+          const text = data.choices?.[0]?.message?.content || '';
+          parsedJson = JSON.parse(text.replace(/```json|```/g, '').trim());
+        }
+
+        state.aiLastResult = {
+          title: String(parsedJson.title || 'Sconosciuto').trim(),
+          artist: String(parsedJson.artist || 'Sconosciuto').trim(),
+          year: String(parsedJson.year || '').replace(/[^0-9]/g, '').slice(0, 4),
+          rpm: String(parsedJson.rpm || '33').includes('45') ? '45' : '33',
+          rarity: String(parsedJson.rarity || 'Non determinata'),
+          rarityNotes: String(parsedJson.rarityNotes || '')
+        };
+
+        renderAiResult();
+      } catch (err) {
+        errorBox.textContent = `Errore AI: ${err.message}`;
+        errorBox.classList.remove('hidden');
+      } finally {
+        loadingBox.classList.add('hidden');
+      }
+    }
+
+    function renderAiResult() {
+      const r = state.aiLastResult;
+      if (!r) return;
+
+      document.getElementById('ai-res-format').textContent = `${r.rpm} giri`;
+      document.getElementById('ai-res-year').textContent = r.year ? `Anno: ${r.year}` : 'Anno: N/D';
+      document.getElementById('ai-res-title').textContent = r.title;
+      document.getElementById('ai-res-artist').textContent = r.artist;
+      document.getElementById('ai-res-rarity-badge').textContent = r.rarity;
+      document.getElementById('ai-res-rarity-notes').textContent = r.rarityNotes;
+
+      const tLow = r.title.toLowerCase();
+      const aLow = r.artist.toLowerCase();
+      const existing = state.records.find(rec =>
+        rec.title.toLowerCase().includes(tLow) || tLow.includes(rec.title.toLowerCase())
+      );
+
+      const banner = document.getElementById('ai-owned-banner');
+      if (existing && !existing.isWishlist) {
+        banner.className = 'p-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+        banner.textContent = `✅ Già in Collezione! Adesivo n° ${existing.labelNumber || '---'}`;
+      } else if (existing && existing.isWishlist) {
+        banner.className = 'p-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 bg-amber-500/15 text-amber-700 dark:text-amber-300';
+        banner.textContent = '❤️ Già presente nella tua lista Preferiti!';
+      } else {
+        banner.className = 'p-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 bg-sky-500/15 text-sky-700 dark:text-sky-300';
+        banner.textContent = '🆕 Non ancora presente nel tuo archivio';
+      }
+
+      document.getElementById('ai-result-box').classList.remove('hidden');
+    }
+
+    // =========================================================
+    // COLLEGAMENTO EVENTI E INIZIALIZZAZIONE
+    // =========================================================
+    function bindEvents() {
+      // Cambio tema Giorno / Notte / Auto
+      document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+        const order = ['auto', 'light', 'dark'];
+        state.themeMode = order[(order.indexOf(state.themeMode) + 1) % order.length];
+        saveSettings();
+        applyTheme();
+      });
+
+      // Apertura / Chiusura Tavolozza & Skin
+      document.getElementById('btn-palette').addEventListener('click', () => {
+        showAnimatedModal('palette-modal', 'palette-modal-backdrop', 'palette-modal-panel');
+      });
+      document.getElementById('btn-close-palette').addEventListener('click', () => {
+        hideAnimatedModal('palette-modal', 'palette-modal-backdrop', 'palette-modal-panel');
+      });
+      document.getElementById('palette-modal-backdrop').addEventListener('click', () => {
+        hideAnimatedModal('palette-modal', 'palette-modal-backdrop', 'palette-modal-panel');
+      });
+
+      // Click colori accento o skin salvate
+      document.getElementById('accent-swatches').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-accent-index]');
+        if (!btn) return;
+        state.accentIndex = Number(btn.getAttribute('data-accent-index'));
+        state.activeSkinId = null;
+        saveSettings();
+        applyTheme();
+      });
+
+      document.getElementById('saved-skins-list').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-delete-skin]');
+        if (delBtn) {
+          const skinId = delBtn.getAttribute('data-delete-skin');
+          state.savedSkins = state.savedSkins.filter(s => s.id !== skinId);
+          if (state.activeSkinId === skinId) state.activeSkinId = null;
+          saveSkins();
+          saveSettings();
+          applyTheme();
+          showToast('Skin rimossa');
+          return;
+        }
+        const selBtn = e.target.closest('[data-select-skin]');
+        if (selBtn) {
+          const id = selBtn.getAttribute('data-select-skin');
+          state.activeSkinId = id === 'standard' ? null : id;
+          saveSettings();
+          applyTheme();
+          showToast(id === 'standard' ? 'Tema Standard attivato' : 'Skin attivata!');
+        }
+      });
+
+      document.getElementById('input-skin-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const skin = JSON.parse(ev.target.result);
+            if (!skin || !skin.name || (!skin.light && !skin.dark)) {
+              showToast('File skin non valido');
+              return;
+            }
+            skin.id = skin.id || ('skin_' + Date.now());
+            const idx = state.savedSkins.findIndex(s => s.id === skin.id);
+            if (idx >= 0) state.savedSkins[idx] = skin;
+            else state.savedSkins.push(skin);
+
+            state.activeSkinId = skin.id;
+            saveSkins();
+            saveSettings();
+            applyTheme();
+            showToast(`Skin "${skin.name}" caricata!`);
+          } catch (err) {
+            showToast('Errore lettura file skin');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Apertura / Chiusura Impostazioni & Backup
+      document.getElementById('btn-cloud-backup').addEventListener('click', () => {
+        syncAiKeyInputs();
+        showAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
+      });
+      document.getElementById('btn-close-backup').addEventListener('click', () => {
+        hideAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
+      });
+      document.getElementById('backup-modal-backdrop').addEventListener('click', () => {
+        hideAnimatedModal('backup-modal', 'backup-modal-backdrop', 'backup-modal-panel');
+      });
+
+      // Salvataggio API Keys dalle Impostazioni
+      document.getElementById('btn-save-settings-api-keys').addEventListener('click', () => {
+        state.aiKeys.gemini = document.getElementById('settings-gemini-key').value.trim();
+        state.aiKeys.groq = document.getElementById('settings-groq-key').value.trim();
+        saveAiConfig();
+        syncAiKeyInputs();
+        showToast('Chiavi API salvate in locale!');
+      });
+
+      // Esporta PDF & Backup
+      document.getElementById('btn-export-wishlist-pdf').addEventListener('click', exportWishlistPdf);
+      document.getElementById('btn-backup-export-pdf').addEventListener('click', exportWishlistPdf);
+      document.getElementById('btn-export-share').addEventListener('click', exportBackupJson);
+      document.getElementById('input-import-file').addEventListener('change', (e) => {
+        importBackupFile(e.target.files?.[0]);
+        e.target.value = '';
+      });
 
       // Ricerca e Filtri
       const searchInput = document.getElementById('search-input');
-      const clearSearch = document.getElementById('btn-clear-search');
-      searchInput.addEventListener('input', () => {
-        state.searchQuery = searchInput.value;
-        clearSearch.classList.toggle('hidden', !state.searchQuery);
+      const clearSearchBtn = document.getElementById('btn-clear-search');
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
         renderRecords();
       });
-      clearSearch.addEventListener('click', () => {
-        searchInput.value = '';
+      clearSearchBtn.addEventListener('click', () => {
         state.searchQuery = '';
-        clearSearch.classList.add('hidden');
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
         renderRecords();
       });
 
@@ -1888,147 +2050,28 @@
         renderRecords();
       });
 
-      // Toggle Tema Giorno/Notte/Auto
-      document.getElementById('btn-theme-toggle').addEventListener('click', () => {
-        const order = ['auto', 'light', 'dark'];
-        state.themeMode = order[(order.indexOf(state.themeMode) + 1) % order.length];
-        saveSettings();
-        applyTheme();
+      // Tab Inferiori Collezione / Preferiti
+      const tabCol = document.getElementById('tab-collection');
+      const tabWish = document.getElementById('tab-wishlist');
+      tabCol.addEventListener('click', () => {
+        state.activeTab = 'collection';
+        tabCol.className = 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition bg-accent text-white shadow-xs';
+        tabWish.className = 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition opacity-70 hover:opacity-100';
+        renderRecords();
+      });
+      tabWish.addEventListener('click', () => {
+        state.activeTab = 'wishlist';
+        tabWish.className = 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition bg-rose-600 text-white shadow-xs';
+        tabCol.className = 'py-2 px-3 rounded-2xl flex items-center justify-center gap-2 font-extrabold text-xs transition opacity-70 hover:opacity-100';
+        renderRecords();
       });
 
-      // Modale Tavolozza & Skin
-      document.getElementById('btn-palette').addEventListener('click', () => {
-        renderPaletteModal();
-        showAnimatedModal('palette-modal');
-      });
-      document.getElementById('btn-close-palette').addEventListener('click', () => hideAnimatedModal('palette-modal'));
-      document.getElementById('palette-modal-backdrop').addEventListener('click', () => hideAnimatedModal('palette-modal'));
+      // Pulsante Flottante + Aggiungi Disco
+      document.getElementById('fab-add').addEventListener('click', () => openRecordModal(null));
+      document.getElementById('btn-close-modal').addEventListener('click', closeRecordModal);
+      document.getElementById('record-modal-backdrop').addEventListener('click', closeRecordModal);
+      initBottomSheetSwipe('record-modal-drag-area', 'record-modal-panel', 'record-modal-handle', closeRecordModal);
 
-      document.getElementById('accent-swatches').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-accent-idx]');
-        if (!btn) return;
-        state.accentIndex = Number(btn.dataset.accentIdx);
-        state.activeSkinId = null;
-        saveSettings();
-        applyTheme();
-        renderPaletteModal();
-      });
-
-      document.getElementById('saved-skins-list').addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-delete-skin]');
-        if (delBtn) {
-          const id = delBtn.dataset.deleteSkin;
-          state.savedSkins = state.savedSkins.filter(s => s.id !== id);
-          if (state.activeSkinId === id) state.activeSkinId = null;
-          saveSkinsToStorage();
-          saveSettings();
-          applyTheme();
-          renderPaletteModal();
-          showToast('Skin rimossa');
-          return;
-        }
-        const selBtn = e.target.closest('[data-select-skin]');
-        if (selBtn) {
-          state.activeSkinId = selBtn.dataset.selectSkin || null;
-          saveSettings();
-          applyTheme();
-          renderPaletteModal();
-          showToast(state.activeSkinId ? '🎨 Skin applicata!' : '💿 Skin Standard attiva');
-        }
-      });
-
-      document.getElementById('input-skin-file').addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const skin = JSON.parse(reader.result);
-            if (!skin || !skin.name) throw new Error('Formato skin non valido');
-            if (!skin.id) skin.id = 'skin-' + Date.now();
-            const existingIdx = state.savedSkins.findIndex(s => s.id === skin.id);
-            if (existingIdx >= 0) state.savedSkins[existingIdx] = skin;
-            else state.savedSkins.push(skin);
-
-            state.activeSkinId = skin.id;
-            saveSkinsToStorage();
-            saveSettings();
-            applyTheme();
-            renderPaletteModal();
-            showToast(`🎨 Skin "${skin.name}" installata!`);
-          } catch (err) {
-            showToast('❌ File skin non valido');
-          }
-        };
-        reader.readAsText(file);
-        e.target.value = '';
-      });
-
-      // Modale Impostazioni, API Key & Backup
-      document.getElementById('btn-cloud-backup').addEventListener('click', () => {
-        applyTheme();
-        syncSettingsApiKeyFields();
-        showAnimatedModal('backup-modal');
-      });
-      document.getElementById('btn-close-backup').addEventListener('click', () => hideAnimatedModal('backup-modal'));
-      document.getElementById('backup-modal-backdrop').addEventListener('click', () => hideAnimatedModal('backup-modal'));
-
-      document.getElementById('btn-save-settings-api-keys').addEventListener('click', () => {
-        state.aiKeys.gemini = document.getElementById('settings-gemini-key').value.trim();
-        state.aiKeys.groq = document.getElementById('settings-groq-key').value.trim();
-        saveAiKeys();
-        syncSettingsApiKeyFields();
-        showToast('🔑 Chiavi API salvate in locale!');
-      });
-
-      document.getElementById('btn-export-wishlist-pdf').addEventListener('click', exportWishlistPDF);
-      document.getElementById('btn-backup-export-pdf').addEventListener('click', exportWishlistPDF);
-      document.getElementById('btn-export-share').addEventListener('click', exportBackupToDrive);
-
-      document.getElementById('input-import-file').addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const mode = document.querySelector('input[name="import-mode"]:checked')?.value || 'replace';
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const parsed = JSON.parse(reader.result);
-            const importedRecords = Array.isArray(parsed) ? parsed : (parsed.records || []);
-            if (!Array.isArray(importedRecords)) throw new Error('Backup non valido');
-
-            if (mode === 'replace') {
-              state.records = importedRecords;
-            } else {
-              const existingIds = new Set(state.records.map(r => r.id));
-              importedRecords.forEach(r => {
-                if (!existingIds.has(r.id)) state.records.push(r);
-              });
-            }
-
-            if (Array.isArray(parsed.savedSkins)) {
-              const skinIds = new Set(state.savedSkins.map(s => s.id));
-              parsed.savedSkins.forEach(s => {
-                if (!skinIds.has(s.id)) state.savedSkins.push(s);
-              });
-              saveSkinsToStorage();
-            }
-
-            saveRecords();
-            renderRecords();
-            hideAnimatedModal('backup-modal');
-            showToast(`✅ Importati ${importedRecords.length} dischi!`);
-          } catch (err) {
-            showToast('❌ File di backup non valido');
-          }
-        };
-        reader.readAsText(file);
-        e.target.value = '';
-      });
-
-      // Modale Aggiungi / Modifica Disco
-      document.getElementById('fab-add').addEventListener('click', () => openRecordModal());
-      document.getElementById('btn-close-modal').addEventListener('click', () => hideAnimatedModal('record-modal'));
-      document.getElementById('record-modal-backdrop').addEventListener('click', () => hideAnimatedModal('record-modal'));
       document.getElementById('dest-collection').addEventListener('click', () => setModalDestination('collection'));
       document.getElementById('dest-wishlist').addEventListener('click', () => setModalDestination('wishlist'));
       document.getElementById('btn-rpm-33').addEventListener('click', () => setModalRpm('33'));
@@ -2037,17 +2080,25 @@
         document.getElementById('field-label').value = getNextLabelNumber();
       });
 
+      // Salvataggio Form Disco
       document.getElementById('record-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const id = document.getElementById('field-id').value;
         const isWishlist = state.modalDestination === 'wishlist';
+        const labelNumber = document.getElementById('field-label').value.trim();
         const title = document.getElementById('field-title').value.trim();
         const artist = document.getElementById('field-artist').value.trim();
         const year = document.getElementById('field-year').value.trim();
-        const labelNumber = document.getElementById('field-label').value.trim();
-        const priority = Number(document.getElementById('field-priority').value || 2);
+        const priority = Number(document.getElementById('field-priority').value) || 2;
 
-        if (!title || !artist) return;
+        if (!title || !artist) {
+          showToast('Inserisci titolo e artista');
+          return;
+        }
+        if (!isWishlist && !labelNumber) {
+          showToast('Inserisci il numero etichetta');
+          return;
+        }
 
         if (id) {
           const idx = state.records.findIndex(r => r.id === id);
@@ -2063,89 +2114,134 @@
               rpm: state.modalRpm
             };
           }
-          showToast('✅ Disco aggiornato');
+          showToast('Disco aggiornato!');
         } else {
           state.records.push({
-            id: 'rec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
             isWishlist,
-            labelNumber: isWishlist ? '' : (labelNumber || getNextLabelNumber()),
+            labelNumber: isWishlist ? '' : labelNumber,
             priority,
-            wishlistOrder: state.records.filter(r => r.isWishlist).length,
             title,
             artist,
             year,
             rpm: state.modalRpm,
             createdAt: Date.now()
           });
-          showToast(isWishlist ? '❤️ Aggiunto ai Preferiti' : '💿 Aggiunto alla Collezione');
+          showToast('Disco salvato!');
         }
 
         saveRecords();
         renderRecords();
-        hideAnimatedModal('record-modal');
+        closeRecordModal();
       });
 
+      // Eliminazione Disco
       document.getElementById('btn-delete-record').addEventListener('click', () => {
         const id = document.getElementById('field-id').value;
         if (!id) return;
         state.records = state.records.filter(r => r.id !== id);
         saveRecords();
         renderRecords();
-        hideAnimatedModal('record-modal');
-        showToast('🗑️ Disco eliminato');
+        closeRecordModal();
+        showToast('Disco eliminato');
       });
 
-      // Click sulle card (Modifica, Sposta su/giù nei preferiti, Preso!)
+      // Click su Card Disco (Modifica o Promuovi da Preferiti)
       document.getElementById('records-container').addEventListener('click', (e) => {
-        const card = e.target.closest('[data-record-id]');
-        if (!card) return;
-        const id = card.dataset.recordId;
-        const rec = state.records.find(r => r.id === id);
-        if (!rec) return;
-
-        const actionBtn = e.target.closest('[data-action]');
-        const action = actionBtn ? actionBtn.dataset.action : 'edit';
-
-        if (action === 'acquire') {
-          rec.isWishlist = false;
-          rec.labelNumber = getNextLabelNumber();
-          saveRecords();
-          renderRecords();
-          openRecordModal(rec);
-          showToast(`💿 Spostato in Collezione con #${rec.labelNumber}`);
-          return;
-        }
-
-        if (action === 'move-up' || action === 'move-down') {
-          const wishList = getFilteredRecords();
-          const idx = wishList.findIndex(r => r.id === id);
-          const swapIdx = action === 'move-up' ? idx - 1 : idx + 1;
-          if (swapIdx >= 0 && swapIdx < wishList.length) {
-            wishList.forEach((item, i) => { item.wishlistOrder = i; });
-            const temp = wishList[idx].wishlistOrder;
-            wishList[idx].wishlistOrder = wishList[swapIdx].wishlistOrder;
-            wishList[swapIdx].wishlistOrder = temp;
+        const promoteBtn = e.target.closest('[data-promote-id]');
+        if (promoteBtn) {
+          e.stopPropagation();
+          const id = promoteBtn.getAttribute('data-promote-id');
+          const rec = state.records.find(r => r.id === id);
+          if (rec) {
+            rec.isWishlist = false;
+            rec.labelNumber = getNextLabelNumber();
             saveRecords();
             renderRecords();
+            showToast(`Spostato in Collezione (n° ${rec.labelNumber})!`);
           }
           return;
         }
 
-        openRecordModal(rec);
+        const card = e.target.closest('[data-edit-id]');
+        if (card) {
+          const id = card.getAttribute('data-edit-id');
+          const rec = state.records.find(r => r.id === id);
+          if (rec) openRecordModal(rec);
+        }
       });
 
-      // Controllo automatico cambio tema giorno/notte ogni minuto
-      setInterval(() => {
-        if (state.themeMode === 'auto') applyTheme();
-      }, 60000);
+      // Eventi Scanner Copertina AI
+      document.getElementById('fab-ai-scan').addEventListener('click', () => {
+        syncAiKeyInputs();
+        showAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
+      });
+      document.getElementById('btn-close-ai-scan').addEventListener('click', () => {
+        hideAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
+      });
+      document.getElementById('ai-scan-backdrop').addEventListener('click', () => {
+        hideAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
+      });
 
-      // Registrazione Service Worker per uso offline
+      document.getElementById('ai-provider-gemini').addEventListener('click', () => {
+        state.aiProvider = 'gemini';
+        saveAiConfig();
+        syncAiKeyInputs();
+      });
+      document.getElementById('ai-provider-groq').addEventListener('click', () => {
+        state.aiProvider = 'groq';
+        saveAiConfig();
+        syncAiKeyInputs();
+      });
+
+      document.getElementById('btn-save-ai-key').addEventListener('click', () => {
+        const val = document.getElementById('ai-api-key-input').value.trim();
+        state.aiKeys[state.aiProvider] = val;
+        saveAiConfig();
+        syncAiKeyInputs();
+        showToast('API Key salvata!');
+      });
+
+      document.getElementById('input-cover-camera').addEventListener('change', (e) => {
+        handleCoverImageSelected(e.target.files?.[0]);
+        e.target.value = '';
+      });
+      document.getElementById('input-cover-gallery').addEventListener('change', (e) => {
+        handleCoverImageSelected(e.target.files?.[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-run-ai-analysis').addEventListener('click', runCoverAnalysis);
+
+      document.getElementById('btn-ai-add-collection').addEventListener('click', () => {
+        if (!state.aiLastResult) return;
+        hideAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
+        openRecordModal(null, { ...state.aiLastResult, isWishlist: false });
+      });
+
+      document.getElementById('btn-ai-add-wishlist').addEventListener('click', () => {
+        if (!state.aiLastResult) return;
+        hideAnimatedModal('ai-scan-modal', 'ai-scan-backdrop', 'ai-scan-panel');
+        openRecordModal(null, { ...state.aiLastResult, isWishlist: true });
+      });
+    }
+
+    // =========================================================
+    // AVVIO APPLICAZIONE
+    // =========================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      const sortSelect = document.getElementById('sort-select');
+      if (sortSelect) sortSelect.value = state.sortBy;
+      applyTheme();
+      buildAlphabetBar();
+      renderRecords();
+      bindEvents();
+
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
-    }
-
-    document.addEventListener('DOMContentLoaded', initApp);
+    });
   </script>
 </body>
 </html>
